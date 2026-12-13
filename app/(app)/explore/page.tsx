@@ -136,30 +136,61 @@ export default async function ExplorePage() {
       className={centered ? 'hc-portal-centered-page' : undefined}
       data-portal-align={centered ? 'center' : undefined}
     >
-      <div className="hc-page-head">
-        <h1 className="hc-page-title">{space.name}</h1>
-        {isSiteAdmin(user) ? (
-          <Link className="hc-button" href="/explore/settings/layout">
-            编辑
-          </Link>
-        ) : null}
-      </div>
-      {space.intro ? <p className="hc-hint">{space.intro}</p> : null}
-      {!user ? (
-        <p className="hc-hint">
-          {hasHiddenRegisteredModules
-            ? '当前为免登录浏览模式，部分精选内容仅对注册用户开放，'
-            : '当前为免登录浏览模式，'}
-          <Link className="hc-link" href="/login">
-            登录
-          </Link>
-          或
-          <Link className="hc-link" href="/register">
-            注册
-          </Link>
-          {hasHiddenRegisteredModules ? '后即可预览并参与互动。' : '后可加入社区参与互动。'}
-        </p>
-      ) : null}
+      {centered ? (
+        <header className="hc-explore-banner">
+          <div className="hc-explore-banner-main">
+            <h1 className="hc-explore-banner-title">{space.name}</h1>
+            {space.intro ? <p className="hc-explore-banner-intro">{space.intro}</p> : null}
+            {!user ? (
+              <p className="hc-explore-banner-hint">
+                {hasHiddenRegisteredModules
+                  ? '当前为免登录浏览模式，部分精选内容仅对注册用户开放，'
+                  : '当前为免登录浏览模式，'}
+                <Link className="hc-link" href="/login">
+                  登录
+                </Link>
+                或
+                <Link className="hc-link" href="/register">
+                  注册
+                </Link>
+                {hasHiddenRegisteredModules ? '后即可预览并参与互动。' : '后可加入社区参与互动。'}
+              </p>
+            ) : null}
+          </div>
+          {isSiteAdmin(user) ? (
+            <Link className="hc-button hc-explore-banner-action" href="/explore/settings/layout">
+              编辑
+            </Link>
+          ) : null}
+        </header>
+      ) : (
+        <>
+          <div className="hc-page-head">
+            <h1 className="hc-page-title">{space.name}</h1>
+            {isSiteAdmin(user) ? (
+              <Link className="hc-button" href="/explore/settings/layout">
+                编辑
+              </Link>
+            ) : null}
+          </div>
+          {space.intro ? <p className="hc-hint">{space.intro}</p> : null}
+          {!user ? (
+            <p className="hc-hint">
+              {hasHiddenRegisteredModules
+                ? '当前为免登录浏览模式，部分精选内容仅对注册用户开放，'
+                : '当前为免登录浏览模式，'}
+              <Link className="hc-link" href="/login">
+                登录
+              </Link>
+              或
+              <Link className="hc-link" href="/register">
+                注册
+              </Link>
+              {hasHiddenRegisteredModules ? '后即可预览并参与互动。' : '后可加入社区参与互动。'}
+            </p>
+          ) : null}
+        </>
+      )}
       <div className="hc-portal-align-body">
         <PortalModules
           space={space}

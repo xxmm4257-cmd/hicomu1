@@ -173,6 +173,13 @@ export interface SpaceSkinConfig {
  * templates and older readers.
  */
 export type PortalContentAlign = 'top' | 'center'
+/**
+ * Desktop ↔ mobile layout synchronization mode:
+ * - `linked`: desktop edits automatically fit mobile; editing mobile auto-unlocks.
+ * - `content`: re-locked after mobile tweaks; module additions/removals sync without overwriting mobile geometry.
+ * - `independent`: desktop and mobile layouts are edited independently.
+ */
+export type PortalLayoutSync = 'linked' | 'content' | 'independent'
 
 export interface PortalConfig {
   preset?: PortalPreset
@@ -181,6 +188,8 @@ export interface PortalConfig {
   /** Visitor-facing selection, independent of any saved grid. */
   publishedLayout?: PortalPublication
   legacySnapshot?: PortalLegacySnapshot
+  /** Desktop ↔ mobile sync lock state (defaults to 'linked'). */
+  layoutSync?: PortalLayoutSync
   /** Page vertical/horizontal concentration mode: default top-aligned or centered in viewport. */
   contentAlign?: PortalContentAlign
   /** Optional space backdrop layer (Phase A). */

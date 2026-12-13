@@ -64,6 +64,21 @@
 /* ---- Blog Detail & Reading Outline ---- */
 .hc-blog-article-layout { max-width: 820px; }
 .hc-blog-post { max-width: 820px; padding: 0; border: 0; background: transparent; }
+.hc-app[data-space-immersed="true"] .hc-blog-post {
+  margin-top: 12px;
+  padding: 24px 28px 28px;
+  border-radius: calc(var(--hc-radius) + 4px);
+  border: 1px solid color-mix(in srgb, var(--hc-border) 72%, transparent);
+  background: color-mix(in srgb, var(--hc-surface-elevated) 84%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--hc-shadow-sm);
+}
+@container hc-app (max-width: 759px) {
+  .hc-app[data-space-immersed="true"] .hc-blog-post {
+    padding: 18px 16px 22px;
+  }
+}
 .hc-blog-post-head { margin-bottom: 18px; }
 .hc-blog-post-title {
   margin: 4px 0 10px;

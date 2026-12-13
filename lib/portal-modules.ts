@@ -64,7 +64,7 @@ export function moduleModesFor(pluginId: string): PortalModuleMode[] {
   if (pluginId === 'image-block') return ['image']
   if (pluginId === 'music') return ['music']
   if (pluginId === 'explore') return ['explore']
-  if (STREAM_PLUGIN_IDS.has(pluginId)) return ['entry', 'stream']
+  if (STREAM_PLUGIN_IDS.has(pluginId)) return ['stream', 'entry']
   if (COMMUNITY_PLUGIN_ID_RE.test(pluginId)) return ['widget', 'entry']
   return ['entry']
 }

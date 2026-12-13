@@ -150,7 +150,7 @@ export function SpaceAiBar({
   const [settings, setSettings] = useState<StoredAiSettings>(() =>
     defaultSettings(siteAiDefault.configured),
   )
-  const [barVisible, setBarVisible] = useState(true)
+  const [barVisible, setBarVisible] = useState(false)
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'chat' | 'config' | 'mcp'>('none')
   const [mcpTab, setMcpTab] = useState<'json' | 'cli' | 'prompt'>('json')
   const [mcpTokens, setMcpTokens] = useState<

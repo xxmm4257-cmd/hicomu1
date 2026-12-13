@@ -5,6 +5,7 @@ import { appendCommunityAudit } from '../../../../../lib/audit'
 import {
   getInstalledPluginStates,
   installPlugin,
+  loadSerializedPluginRuntime,
   setJoinPlugin,
   setPluginEnabled,
   uninstallPlugin,
@@ -99,7 +100,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         targetType: 'plugin',
         targetId: body.pluginId,
       })
-      return json({ ok: true, installed: body.pluginId })
+      const runtime = await loadSerializedPluginRuntime(id, body.pluginId)
+      return json({ ok: true, installed: body.pluginId, ...(runtime ? { runtime } : {}) })
     }
     if (body.uninstall === true) {
       await uninstallPlugin(id, body.pluginId, user.username)
@@ -118,7 +120,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
     if (typeof body.enabled !== 'boolean') return apiError('invalid_input', '缺少字段', 400)
     await setPluginEnabled(id, body.pluginId, body.enabled)
-    return json({ ok: true })
+    const runtime = body.enabled ? await loadSerializedPluginRuntime(id, body.pluginId) : null
+    return json({ ok: true, ...(runtime ? { runtime } : {}) })
   } catch (error) {
     const code = (error as Error).message
     if (code === 'core_plugin') return apiError(code, '核心插件不能停用', 409)

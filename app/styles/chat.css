@@ -15,8 +15,8 @@
 .hc-app[data-space-immersed="true"]:has(.hc-chat) .hc-main {
   padding-bottom: 0;
 }
-.hc-app:has(.hc-chat):has(.hc-creator-dialog[aria-hidden="false"]) .hc-main {
-  padding-bottom: 220px;
+.hc-app:has(.hc-chat):has(.hc-aibar-anchor) .hc-main {
+  padding-bottom: calc(var(--hc-aibar-h, 72px) + 12px);
 }
 .hc-app:has(.hc-chat) .hc-main .hc-space-stage,
 .hc-app:has(.hc-chat) .hc-main .hc-space-foreground,
@@ -163,13 +163,26 @@
   border-top: 1px solid var(--hc-border);
   padding: 6px 0 calc(10px + env(safe-area-inset-bottom, 0px));
 }
+.hc-app[data-space-immersed="true"] .hc-chat-composer {
+  margin: 0 -12px 10px;
+  padding: 8px 12px 10px;
+  border: 1px solid color-mix(in srgb, var(--hc-border) 65%, transparent);
+  border-radius: calc(var(--hc-radius) + 2px);
+  background: color-mix(in srgb, var(--hc-surface-elevated) 72%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--hc-shadow-sm);
+}
 @container hc-app (max-width: 759px) {
   /* Bottom tabs sit directly beneath .hc-main and already absorb safe-area-inset-bottom. */
   .hc-chat-composer {
     padding-bottom: 8px;
   }
+  .hc-app[data-space-immersed="true"] .hc-chat-composer {
+    margin: 0 0 8px;
+  }
 }
-.hc-chat-composer-row { display: flex; gap: 8px; align-items: flex-end; }
+.hc-chat-composer-row { display: flex; gap: 8px; align-items: flex-end; margin-top: 4px; }
 .hc-chat-composer-row .hc-input { flex: 1; min-width: 0; }
 .hc-chat-composer-row .hc-button { border: 0; cursor: pointer; flex: none; min-height: 40px; }
 .hc-chat-composer-row .hc-button:disabled { opacity: .48; cursor: default; }

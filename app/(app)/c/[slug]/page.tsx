@@ -119,7 +119,7 @@ export default async function CommunityPage({
       memberCount={members.length}
       modules={published.modules}
       allModules={allModules}
-      layouts={published.layout === 'grid' ? portal.layouts : undefined}
+      layouts={portal.layouts}
       contentAlign={portal.contentAlign}
       streams={streams}
       prefs={prefs}

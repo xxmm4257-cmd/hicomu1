@@ -22,8 +22,10 @@ import {
 } from '../lib/community-plugins'
 import { buildPluginCsp, buildPluginSrcDoc } from '../lib/plugin-runtime'
 import { inferSkinTone, resolveSpaceVisual } from '../lib/skin-tone'
-import { installPlugin, loadCommunityPluginRuntime } from '../lib/plugins/host'
+import { installPlugin, loadCommunityManifest, loadCommunityPluginRuntime, uninstallPlugin } from '../lib/plugins/host'
 import { parsePortalConfig } from '../lib/portal-config'
+import { savePortalConfig } from '../lib/portal'
+import { PATCH as communityPatchPluginsRoute } from '../app/api/communities/[id]/plugins/route'
 import { POST as homeCallPluginRoute } from '../app/api/homes/[id]/plugins/[pluginId]/call/route'
 import { PATCH as homePatchPluginsRoute } from '../app/api/homes/[id]/plugins/route'
 import { POST as publishPluginRoute } from '../app/api/plugins/[pluginId]/publish/route'
@@ -498,5 +500,92 @@ describe('Phase A1: Plugin protocol v2 & sandbox runtime', () => {
       { params: Promise.resolve({ pluginId: forkBody.pluginId }) },
     )
     expect(forbidEdit.status).toBe(403)
+  })
+
+  it('returns runtime on first install/enable and cleans portal layers on uninstall', async () => {
+    const owner = await createUser({
+      username: 'owner',
+      password: 'password123456',
+      displayName: 'Owner',
+      avatarColor: '#3b82f6',
+    })
+    const community = await createCommunity({
+      owner: owner.username,
+      name: 'BackdropTest',
+      slug: 'backdrop-test',
+      intro: '',
+      visibility: 'public',
+    })
+    const saved = await saveAuthorPlugin({
+      actor: owner.username,
+      spaceId: community.id,
+      name: 'Test Backdrop',
+      description: '',
+      surfaceKinds: ['space-backdrop', 'space-overlay', 'theme-skin'],
+      code: '<canvas>stars</canvas>',
+    })
+
+    // First install returns runtime immediately so Studio can render without reloading.
+    const installRes = await communityPatchPluginsRoute(
+      send(
+        `/api/communities/${community.id}/plugins`,
+        'PATCH',
+        { pluginId: saved.pluginId, install: true },
+        cookieFor(owner.username),
+      ),
+      { params: Promise.resolve({ id: community.id }) },
+    )
+    expect(installRes.status).toBe(200)
+    const installJson = (await installRes.json()) as {
+      ok: boolean
+      runtime?: { pluginId: string; code: string }
+    }
+    expect(installJson.ok).toBe(true)
+    expect(installJson.runtime?.pluginId).toBe(saved.pluginId)
+    expect(installJson.runtime?.code).toBe('<canvas>stars</canvas>')
+
+    // Disable then re-enable also returns runtime.
+    await communityPatchPluginsRoute(
+      send(
+        `/api/communities/${community.id}/plugins`,
+        'PATCH',
+        { pluginId: saved.pluginId, enabled: false },
+        cookieFor(owner.username),
+      ),
+      { params: Promise.resolve({ id: community.id }) },
+    )
+    const enableRes = await communityPatchPluginsRoute(
+      send(
+        `/api/communities/${community.id}/plugins`,
+        'PATCH',
+        { pluginId: saved.pluginId, enabled: true },
+        cookieFor(owner.username),
+      ),
+      { params: Promise.resolve({ id: community.id }) },
+    )
+    expect(enableRes.status).toBe(200)
+    const enableJson = (await enableRes.json()) as {
+      ok: boolean
+      runtime?: { pluginId: string; code: string }
+    }
+    expect(enableJson.runtime?.pluginId).toBe(saved.pluginId)
+
+    // Configure backdrop, overlay, and skin pointing to the plugin, then uninstall it.
+    await savePortalConfig(
+      community.id,
+      {
+        modules: [],
+        backdrop: { pluginId: saved.pluginId, enabled: true },
+        overlays: [{ id: 'ov-1', pluginId: saved.pluginId, enabled: true, trigger: 'button' }],
+        skin: { pluginId: saved.pluginId, bgGradient: 'linear-gradient(135deg, #000, #111)' },
+      },
+      owner.username,
+    )
+    await uninstallPlugin(community.id, saved.pluginId, owner.username)
+    const after = await loadCommunityManifest(community.id)
+    expect(after.portal?.backdrop).toBeNull()
+    expect(after.portal?.overlays).toEqual([])
+    expect(after.portal?.skin?.pluginId).toBeNull()
+    expect(after.portal?.skin?.bgGradient).toBe('linear-gradient(135deg, #000, #111)')
   })
 })

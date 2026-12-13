@@ -152,6 +152,28 @@ export async function loadCommunityPluginRuntime(
   return { ...found, code, libSources }
 }
 
+export async function loadSerializedPluginRuntime(
+  spaceId: string,
+  pluginId: string,
+): Promise<{
+  pluginId: string
+  name: string
+  code: string
+  libSources: string[]
+  embedDomains: string[]
+} | null> {
+  if (officialPlugins[pluginId]) return null
+  const rt = await loadCommunityPluginRuntime(spaceId, pluginId)
+  if (!rt) return null
+  return {
+    pluginId: rt.plugin.id,
+    name: rt.plugin.name,
+    code: rt.code,
+    libSources: rt.libSources,
+    embedDomains: rt.plugin.embedDomains ?? [],
+  }
+}
+
 /** Load runtimes for a set of custom plugin ids active in a space (widgets, backdrop, overlays). */
 export async function loadSpacePluginRuntimes(
   spaceId: string,
@@ -226,11 +248,21 @@ export async function uninstallPlugin(
     const before = manifest.plugins.length
     manifest.plugins = manifest.plugins.filter((item) => item.id !== pluginId)
     manifest.layout = manifest.layout.filter((id) => id !== pluginId)
-    if (manifest.portal?.modules) {
-      manifest.portal = {
-        ...manifest.portal,
-        modules: manifest.portal.modules.filter((module) => module.pluginId !== pluginId),
+    if (manifest.portal) {
+      const nextPortal = { ...manifest.portal }
+      if (nextPortal.modules) {
+        nextPortal.modules = nextPortal.modules.filter((module) => module.pluginId !== pluginId)
       }
+      if (nextPortal.backdrop?.pluginId === pluginId) {
+        nextPortal.backdrop = null
+      }
+      if (nextPortal.overlays?.some((overlay) => overlay.pluginId === pluginId)) {
+        nextPortal.overlays = nextPortal.overlays.filter((overlay) => overlay.pluginId !== pluginId)
+      }
+      if (nextPortal.skin?.pluginId === pluginId) {
+        nextPortal.skin = { ...nextPortal.skin, pluginId: null }
+      }
+      manifest.portal = nextPortal
     }
     if (manifest.plugins.length === before) throw new Error('plugin_not_installed')
     await saveCommunityManifest(spaceId, manifest)

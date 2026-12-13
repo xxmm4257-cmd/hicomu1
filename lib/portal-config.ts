@@ -337,6 +337,18 @@ export function parsePortalConfig(raw: unknown, readStored = false): PortalConfi
     throw new Error('invalid_portal')
   }
   const contentAlign = rawAlign === 'center' ? ('center' as const) : undefined
+  const rawSync = raw.layoutSync
+  if (
+    !readStored &&
+    rawSync !== undefined &&
+    rawSync !== 'linked' &&
+    rawSync !== 'content' &&
+    rawSync !== 'independent'
+  ) {
+    throw new Error('invalid_portal')
+  }
+  const layoutSync =
+    rawSync === 'linked' || rawSync === 'content' || rawSync === 'independent' ? rawSync : undefined
   const snapshot = raw.legacySnapshot
   let legacySnapshot: PortalConfig['legacySnapshot']
   if (snapshot !== undefined) {
@@ -351,6 +363,7 @@ export function parsePortalConfig(raw: unknown, readStored = false): PortalConfi
     modules,
     ...(published === 'legacy' || (published === 'grid' && layouts) ? { publishedLayout: published } : {}),
     ...(legacySnapshot ? { legacySnapshot } : {}),
+    ...(layoutSync ? { layoutSync } : {}),
     ...(contentAlign ? { contentAlign } : {}),
     ...(backdrop !== undefined ? { backdrop } : {}),
     ...(overlays !== undefined ? { overlays } : {}),

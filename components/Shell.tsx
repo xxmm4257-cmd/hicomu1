@@ -112,7 +112,7 @@ export function Shell({
   const [creatorMode, setCreatorMode] = useState(false)
   const [creatorOpen, setCreatorOpen] = useState(false)
   const [creatorBusy, setCreatorBusy] = useState(false)
-  const [spaceCreatorOpen, setSpaceCreatorOpen] = useState(true)
+  const [spaceCreatorOpen, setSpaceCreatorOpen] = useState(false)
   const [creatorFocus, setCreatorFocus] = useState<{ id: string; name: string } | null>(null)
   const [sideExpanded, setSideExpanded] = useState(false)
   const [rememberedSpaceId, setRememberedSpaceId] = useState<string | null>(selectedSpaceId ?? communities[0]?.id ?? null)

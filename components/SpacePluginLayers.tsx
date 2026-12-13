@@ -176,6 +176,7 @@ export function SpacePluginLayers({
   const [openOverlays, setOpenOverlays] = useState<Set<string>>(() => {
     return new Set(overlays.filter((o) => o.enabled && o.trigger === 'always').map((o) => o.id))
   })
+  const [expandedOverlays, setExpandedOverlays] = useState<Set<string>>(() => new Set())
 
   const overrideApi = useMemo(
     () => ({
@@ -234,6 +235,15 @@ export function SpacePluginLayers({
     },
     [],
   )
+
+  const toggleOverlayExpand = useCallback((id: string) => {
+    setExpandedOverlays((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
 
   useOverlayHotkeys(overlays, toggleOverlay, bypassed)
 
@@ -548,22 +558,32 @@ export function SpacePluginLayers({
           .filter((o) => openOverlays.has(o.id))
           .map((overlay) => {
             const rt = runtimes[overlay.pluginId]
+            const isExpanded = expandedOverlays.has(overlay.id)
             return (
               <div
                 key={overlay.id}
-                className="hc-space-overlay-modal"
+                className={`hc-space-overlay-modal${isExpanded ? ' hc-space-overlay-modal-expanded' : ''}`}
                 role="dialog"
                 aria-label={rt.name}
               >
                 <div className="hc-space-overlay-head">
                   <strong>{overlay.label || rt.name}</strong>
-                  <button
-                    type="button"
-                    className="hc-text-button"
-                    onClick={() => toggleOverlay(overlay.id)}
-                  >
-                    关闭 ✕
-                  </button>
+                  <div className="hc-space-overlay-head-actions">
+                    <button
+                      type="button"
+                      className="hc-text-button"
+                      onClick={() => toggleOverlayExpand(overlay.id)}
+                    >
+                      {isExpanded ? '还原' : '展开'}
+                    </button>
+                    <button
+                      type="button"
+                      className="hc-text-button"
+                      onClick={() => toggleOverlay(overlay.id)}
+                    >
+                      收起 ✕
+                    </button>
+                  </div>
                 </div>
                 <CommunityPluginFrame
                   className="hc-space-overlay-frame"

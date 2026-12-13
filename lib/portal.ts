@@ -91,6 +91,7 @@ export async function savePortalConfig(spaceId: string, raw: unknown, actor: str
       portal.legacySnapshot = portalLegacySnapshot(latest)
     } else if (latest?.legacySnapshot) portal.legacySnapshot = latest.legacySnapshot
     if (latest?.publishedLayout) portal.publishedLayout = latest.publishedLayout
+    if (!portal.layoutSync && latest?.layoutSync) portal.layoutSync = latest.layoutSync
     manifest.portal = portal
     // Keep the legacy string list authoritative for templates and old readers. The
     // ordered modules come first; everything else already in layout (chat, join plugins,
@@ -127,6 +128,15 @@ export async function savePortalLayouts(spaceId: string, actor: string, input: u
   if (!input || typeof input !== 'object' || !('expected' in input) || !('layouts' in input)) {
     throw new Error('invalid_portal')
   }
+  const rawSync = 'layoutSync' in input ? (input as { layoutSync?: unknown }).layoutSync : undefined
+  if (
+    rawSync !== undefined &&
+    rawSync !== 'linked' &&
+    rawSync !== 'content' &&
+    rawSync !== 'independent'
+  ) {
+    throw new Error('invalid_portal')
+  }
   return updatePortalSnapshot(spaceId, actor, input.expected, (current) => {
     if (input.layouts === null) {
       if (!current.layouts) throw new Error('invalid_portal')
@@ -138,6 +148,7 @@ export async function savePortalLayouts(spaceId: string, actor: string, input: u
     current.legacySnapshot = portalLegacySnapshot(current)
     if (!current.layouts) current.publishedLayout = 'grid'
     current.layouts = layouts
+    if (rawSync !== undefined) current.layoutSync = rawSync
   })
 }
 

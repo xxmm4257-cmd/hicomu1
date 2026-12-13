@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { defaultConfigFromSchema } from '@/lib/community-plugin-shared'
 import type {
   PluginManifest,
@@ -83,7 +83,29 @@ export function SpaceLayerEditor({
   const [uploadingBg, setUploadingBg] = useState(false)
   const [busyPlugin, setBusyPlugin] = useState(false)
   const [newOverlayPluginId, setNewOverlayPluginId] = useState('')
+  const barRef = useRef<HTMLElement | null>(null)
   const mediaUploadUrl = `${apiBase}/media`
+
+  useEffect(() => {
+    if (panel === 'none') return
+    function onPointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !barRef.current?.contains(event.target)) {
+        switchPanel('none')
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        switchPanel('none')
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel])
 
   const pluginById = new Map(customPlugins.map((p) => [p.id, p] as const))
   const backdropCandidates = customPlugins.filter(
@@ -96,6 +118,19 @@ export function SpaceLayerEditor({
       p.surfaces.some((s) => s.type === 'space-overlay') ||
       p.surfaces.some((s) => s.type === 'home-widget'),
   )
+
+  async function toggleBackdropEnabled(checked: boolean) {
+    if (!backdrop) return
+    if (checked) {
+      setBusyPlugin(true)
+      try {
+        if (!(await onEnsurePlugin(backdrop.pluginId))) return
+      } finally {
+        setBusyPlugin(false)
+      }
+    }
+    onChangeBackdrop({ ...backdrop, enabled: checked })
+  }
 
   async function selectBackdropPlugin(pluginId: string) {
     if (!pluginId) {
@@ -199,25 +234,33 @@ export function SpaceLayerEditor({
   const activeOverlayCount = overlays.filter((o) => o.enabled).length
 
   return (
-    <section className="hc-card hc-layer-bar">
+    <section ref={barRef} className="hc-card hc-layer-bar">
       <div className="hc-layer-bar-row">
         <div className="hc-layer-bar-group">
           <button
             type="button"
             className={`hc-layer-tab${panel === 'skin' ? ' hc-layer-tab-active' : ''}`}
+            aria-expanded={panel === 'skin'}
             onClick={() => switchPanel(panel === 'skin' ? 'none' : 'skin')}
           >
             皮肤与背景
+            <svg className="hc-layer-tab-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="m2.5 4.5 3.5 3 3.5-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
           <button
             type="button"
             className={`hc-layer-tab${panel === 'layers' ? ' hc-layer-tab-active' : ''}`}
+            aria-expanded={panel === 'layers'}
             onClick={() => switchPanel(panel === 'layers' ? 'none' : 'layers')}
           >
             动态层与彩蛋
             {backdrop?.enabled || activeOverlayCount > 0
               ? ` (${(backdrop?.enabled ? 1 : 0) + activeOverlayCount})`
               : ''}
+            <svg className="hc-layer-tab-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="m2.5 4.5 3.5 3 3.5-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
           {onChangeContentAlign ? (
             <div className="hc-mode-switch" role="group" aria-label="页面内容对齐">
@@ -260,7 +303,13 @@ export function SpaceLayerEditor({
       </div>
 
       {panel === 'skin' ? (
-        <div className="hc-layer-editor-body">
+        <div className="hc-card hc-layer-popover hc-layer-editor-body" role="region" aria-label="皮肤与背景">
+          <div className="hc-layer-popover-head">
+            <strong>皮肤与背景</strong>
+            <button type="button" className="hc-portal-action" onClick={() => switchPanel('none')}>
+              收起
+            </button>
+          </div>
           {skin?.pluginId || skin?.customVars || skin?.primary || skin?.chromeLayout || skin?.heroMode ? (
             <div className="hc-layer-skin-banner">
               <span>
@@ -509,7 +558,13 @@ export function SpaceLayerEditor({
       ) : null}
 
       {panel === 'layers' ? (
-        <div className="hc-layer-editor-body">
+        <div className="hc-card hc-layer-popover hc-layer-editor-body" role="region" aria-label="动态层与彩蛋">
+          <div className="hc-layer-popover-head">
+            <strong>动态层与彩蛋</strong>
+            <button type="button" className="hc-portal-action" onClick={() => switchPanel('none')}>
+              收起
+            </button>
+          </div>
           <div className="hc-layer-bar-row">
             <span className="hc-hint" style={{ margin: 0, fontSize: 12 }}>
               调试预览视角
@@ -559,8 +614,9 @@ export function SpaceLayerEditor({
               <label className="hc-checkbox">
                 <input
                   type="checkbox"
+                  disabled={busyPlugin}
                   checked={backdrop.enabled}
-                  onChange={(e) => onChangeBackdrop({ ...backdrop, enabled: e.target.checked })}
+                  onChange={(e) => void toggleBackdropEnabled(e.target.checked)}
                 />
                 启用动态背景
               </label>

@@ -4,6 +4,7 @@ import { getHomeById, isHomePlugin } from '../../../../../lib/homes'
 import {
   getInstalledPluginStates,
   installPlugin,
+  loadSerializedPluginRuntime,
   setPluginEnabled,
   uninstallPlugin,
   upgradePlugin,
@@ -66,7 +67,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
     if (body.install === true) {
       await installPlugin(id, body.pluginId)
-      return json({ ok: true, installed: body.pluginId })
+      const runtime = await loadSerializedPluginRuntime(id, body.pluginId)
+      return json({ ok: true, installed: body.pluginId, ...(runtime ? { runtime } : {}) })
     }
     if (body.uninstall === true) {
       await uninstallPlugin(id, body.pluginId, user.username)
@@ -78,7 +80,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
     if (typeof body.enabled !== 'boolean') return apiError('invalid_input', '缺少字段', 400)
     await setPluginEnabled(id, body.pluginId, body.enabled)
-    return json({ ok: true })
+    const runtime = body.enabled ? await loadSerializedPluginRuntime(id, body.pluginId) : null
+    return json({ ok: true, ...(runtime ? { runtime } : {}) })
   } catch (error) {
     const code = (error as Error).message
     if (code === 'plugin_not_installed' || code === 'unknown_plugin') {

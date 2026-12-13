@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { PORTAL_COLUMNS, resolvePortalPlacements } from '@/lib/portal-layout'
+import { effectiveModuleView } from '@/lib/portal-studio-modules'
 import type { PortalDevice, PortalLayouts, PortalPlacement } from '@/lib/types'
 import { PortalModuleView } from './PortalModules'
 
@@ -24,10 +25,11 @@ export type PortalGridProps = Omit<ComponentProps<typeof PortalModuleView>, 'mod
   renderControls?: (placement: PortalPlacement) => ReactNode
   selectedId?: string | null
   onSelectModule?: (id: string) => void
+  onCellPointerDown?: (event: ReactPointerEvent<HTMLDivElement>, placement: PortalPlacement) => void
   centered?: boolean
 }
 
-export function PortalGrid({ layouts, modules, streams, device, renderControls, selectedId, onSelectModule, centered = false, ...view }: PortalGridProps) {
+export function PortalGrid({ layouts, modules, streams, device, renderControls, selectedId, onSelectModule, onCellPointerDown, centered = false, ...view }: PortalGridProps) {
   const viewportDevice = useSyncExternalStore(subscribe, browserDevice, serverDevice)
   const active = device ?? viewportDevice
   const items = resolvePortalPlacements(layouts[active], modules)
@@ -48,75 +50,90 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
     const cells = Array.from(grid.children).filter((el): el is HTMLElement =>
       el instanceof HTMLElement && el.classList.contains('hc-portal-grid-cell'),
     )
-    if (centered) {
+    if (centered || active === 'mobile') {
       for (const cell of cells) cell.style.top = ''
       grid.style.marginBottom = ''
       return
     }
+    let rafId: number | null = null
+    let running = false
     const compact = () => {
-      const currentPlacements = placementsRef.current
-      if (!cells.length || !currentPlacements.length) {
-        grid.style.marginBottom = ''
-        return
-      }
-      const css = getComputedStyle(grid)
-      const rowGap = Number.parseFloat(css.rowGap) || 12
-      const paddingTop = Number.parseFloat(css.paddingTop) || 0
-      const paddingBottom = Number.parseFloat(css.paddingBottom) || 0
-
-      // Reset inline vertical shifts so offsetTop reflects true un-compacted CSS Grid coordinates.
-      for (const cell of cells) cell.style.top = ''
-      grid.style.marginBottom = ''
-
-      const byModule = new Map<string, HTMLElement>()
-      for (const cell of cells) {
-        const id = cell.dataset.moduleId
-        if (id) byModule.set(id, cell)
-      }
-
-      const ordered = [...currentPlacements].sort((a, b) => a.y - b.y || a.x - b.x)
-      const skyline = new Array<number>(cols).fill(paddingTop)
-      const prevRowEnd = new Array<number>(cols).fill(0)
-      let maxCompactedBottom = paddingTop
-
-      for (const p of ordered) {
-        const cell = byModule.get(p.moduleId)
-        if (!cell) continue
-        const naturalTop = cell.offsetTop
-        const height = cell.offsetHeight
-        const endCol = Math.min(cols, p.x + p.w)
-        let colBottom = paddingTop
-        let maxPrevY = 0
-        for (let c = Math.max(0, p.x); c < endCol; c++) {
-          if (skyline[c] > colBottom) colBottom = skyline[c]
-          if (prevRowEnd[c] > maxPrevY) maxPrevY = prevRowEnd[c]
+      if (running || grid.closest('[data-dragging="true"]')) return
+      running = true
+      try {
+        const currentPlacements = placementsRef.current
+        if (!cells.length || !currentPlacements.length) {
+          if (grid.style.marginBottom) grid.style.marginBottom = ''
+          return
         }
-        const emptyRows = Math.max(0, p.y - maxPrevY)
-        const targetTop = colBottom + emptyRows * (32 + rowGap)
-        const shift = Math.min(0, targetTop - naturalTop)
-        if (shift < -0.5) {
-          cell.style.top = `${Math.round(shift)}px`
-        }
-        const actualTop = naturalTop + (shift < -0.5 ? Math.round(shift) : 0)
-        const actualBottom = actualTop + height
-        if (actualBottom > maxCompactedBottom) maxCompactedBottom = actualBottom
-        for (let c = Math.max(0, p.x); c < endCol; c++) {
-          skyline[c] = actualBottom + rowGap
-          prevRowEnd[c] = Math.max(prevRowEnd[c], p.y + p.h)
-        }
-      }
+        const css = getComputedStyle(grid)
+        const rowGap = Number.parseFloat(css.rowGap) || 12
+        const paddingTop = Number.parseFloat(css.paddingTop) || 0
+        const paddingBottom = Number.parseFloat(css.paddingBottom) || 0
 
-      const trailing = Math.max(0, Math.round(grid.offsetHeight - maxCompactedBottom - paddingBottom))
-      if (trailing > 1) {
-        grid.style.marginBottom = `-${trailing}px`
+        // Reset inline vertical shifts so offsetTop reflects true un-compacted CSS Grid coordinates.
+        for (const cell of cells) if (cell.style.top) cell.style.top = ''
+        if (grid.style.marginBottom) grid.style.marginBottom = ''
+
+        const byModule = new Map<string, HTMLElement>()
+        for (const cell of cells) {
+          const id = cell.dataset.moduleId
+          if (id) byModule.set(id, cell)
+        }
+
+        const ordered = [...currentPlacements].sort((a, b) => a.y - b.y || a.x - b.x)
+        const skyline = new Array<number>(cols).fill(paddingTop)
+        const prevRowEnd = new Array<number>(cols).fill(0)
+        let maxCompactedBottom = paddingTop
+
+        for (const p of ordered) {
+          const cell = byModule.get(p.moduleId)
+          if (!cell) continue
+          const naturalTop = cell.offsetTop
+          const height = cell.offsetHeight
+          const endCol = Math.min(cols, p.x + p.w)
+          let colBottom = paddingTop
+          let maxPrevY = 0
+          for (let c = Math.max(0, p.x); c < endCol; c++) {
+            if (skyline[c] > colBottom) colBottom = skyline[c]
+            if (prevRowEnd[c] > maxPrevY) maxPrevY = prevRowEnd[c]
+          }
+          const emptyRows = Math.max(0, p.y - maxPrevY)
+          const targetTop = colBottom + emptyRows * (32 + rowGap)
+          const shift = Math.min(0, targetTop - naturalTop)
+          const nextTop = shift < -0.5 ? `${Math.round(shift)}px` : ''
+          if (cell.style.top !== nextTop) cell.style.top = nextTop
+          const actualTop = naturalTop + (shift < -0.5 ? Math.round(shift) : 0)
+          const actualBottom = actualTop + height
+          if (actualBottom > maxCompactedBottom) maxCompactedBottom = actualBottom
+          for (let c = Math.max(0, p.x); c < endCol; c++) {
+            skyline[c] = actualBottom + rowGap
+            prevRowEnd[c] = Math.max(prevRowEnd[c], p.y + p.h)
+          }
+        }
+
+        const trailing = Math.max(0, Math.round(grid.offsetHeight - maxCompactedBottom - paddingBottom))
+        const nextMargin = trailing > 1 ? `-${trailing}px` : ''
+        if (grid.style.marginBottom !== nextMargin) grid.style.marginBottom = nextMargin
+      } finally {
+        running = false
       }
     }
 
+    const scheduleCompact = () => {
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        compact()
+      })
+    }
+
     compact()
-    const ro = new ResizeObserver(compact)
+    const ro = new ResizeObserver(scheduleCompact)
     ro.observe(grid)
     for (const cell of cells) ro.observe(cell)
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
       ro.disconnect()
       for (const cell of cells) cell.style.top = ''
       grid.style.marginBottom = ''
@@ -149,10 +166,15 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
       {items.map(({ module, placement }) => (
         <div key={module.id} className="hc-portal-grid-cell" data-module-id={module.id}
           data-module-mode={module.mode}
+          data-effective-view={effectiveModuleView(module, placement)}
           data-span-h={placement.h > 1 ? 'multi' : 'single'}
           data-selected={renderControls ? selectedId === module.id : undefined}
+          onPointerDown={onCellPointerDown ? (event) => onCellPointerDown(event, placement) : undefined}
           onClick={onSelectModule ? (event) => {
-            if (!(event.target as Element).closest('button, a, input, select, textarea, audio, video')) onSelectModule(module.id)
+            const target = event.target as Element
+            if (!target.closest('button, input, select, textarea, audio, video, .hc-portal-ext-bar')) {
+              onSelectModule(module.id)
+            }
           } : undefined}
           style={{
             gridColumn: `${(compactCenterCols ? placement.x - minX : placement.x) + 1} / span ${placement.w}`,

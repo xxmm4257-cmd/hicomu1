@@ -9,7 +9,6 @@ import { moduleCatalogFor } from '@/lib/plugin-catalog'
 import { resolvePortalModules, type PortalStream } from '@/lib/portal'
 import { exploreStreamItems, listPublicExplore } from '@/lib/explore'
 import { BackLink } from '@/components/BackLink'
-import { ExploreSettings } from '@/components/ExploreSettings'
 import { PortalLayoutStudio } from '@/components/PortalLayoutStudio'
 import { SpaceAppearance } from '@/components/SpaceAppearance'
 import type { SerializedPluginRuntime } from '@/components/SpacePluginLayers'
@@ -71,7 +70,6 @@ export default async function ExploreLayoutPage() {
         <BackLink fallback="/me/settings/site" label="站点管理" />
       </div>
       <h1 className="hc-page-title">探索页 · 布局与外观</h1>
-      <ExploreSettings space={space} />
       <SpaceAppearance space={space} apiBase="/api/explore" />
       <PortalLayoutStudio
         apiBase="/api/explore"
