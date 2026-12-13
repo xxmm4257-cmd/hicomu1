@@ -45,3 +45,21 @@ it('rejects an ineligible target rather than routing to existing write actions',
     throw new Error('must_not_apply')
   })).rejects.toThrow('ai_layout_unavailable')
 })
+
+it('parses update_page_settings, update_module mode/config, and upsert_widget widgetHeight', () => {
+  const plan = parseSpaceAgentPlan(
+    JSON.stringify({
+      summary: '切换居中排布并调整自定义模块高度',
+      actions: [
+        { type: 'update_page_settings', contentAlign: 'center', layoutSync: 'independent' },
+        { type: 'update_module', moduleId: 'm-1', mode: 'widget', config: { hideTitle: true, widgetHeight: 360 } },
+        { type: 'upsert_widget', name: '天气', hideTitle: true, widgetHeight: 280, code: '<!doctype html><p>hi</p>' },
+      ],
+    }),
+  )
+  expect(plan.actions).toEqual([
+    { type: 'update_page_settings', contentAlign: 'center', layoutSync: 'independent' },
+    { type: 'update_module', moduleId: 'm-1', mode: 'widget', config: { hideTitle: true, widgetHeight: 360 } },
+    expect.objectContaining({ type: 'upsert_widget', hideTitle: true, widgetHeight: 280 }),
+  ])
+})

@@ -21,13 +21,16 @@ import { loadPersonalPlugins, resolvePersonalPluginRuntime, savePersonalPlugins,
 import { deployPluginToSpace } from './plugin-deploy'
 import { sanitizeSpaceSkin } from './portal-config'
 import { loadEditablePortal, savePortalConfig } from './portal'
-import { makeModule } from './portal-modules'
+import { isPortalModuleMode, makeModule, moduleModesFor } from './portal-modules'
 import { parsePortalLayouts } from './portal-layout'
 import type {
   Permission,
   PortalConfig,
+  PortalContentAlign,
   PortalDevice,
   PortalLayouts,
+  PortalLayoutSync,
+  PortalModuleMode,
   Space,
   SpaceOverlayConfig,
   SpaceSkinConfig,
@@ -80,6 +83,11 @@ export type SpaceAgentAction =
       skin: SpaceSkinConfig | null
     }
   | {
+      type: 'update_page_settings'
+      contentAlign?: PortalContentAlign
+      layoutSync?: PortalLayoutSync
+    }
+  | {
       type: 'upsert_widget'
       pluginId?: string
       name: string
@@ -87,6 +95,7 @@ export type SpaceAgentAction =
       icon?: string
       title?: string
       hideTitle?: boolean
+      widgetHeight?: number
       position?: 'top' | 'bottom' | number
       libs?: unknown
       embedDomains?: unknown
@@ -129,6 +138,7 @@ export type SpaceAgentAction =
       type: 'update_module'
       moduleId: string
       title?: string
+      mode?: PortalModuleMode
       config?: Record<string, unknown>
     }
   | {
@@ -315,6 +325,7 @@ ${ctx.focusedPlugin.code.slice(0, 24000)}
     pluginId: m.pluginId,
     mode: m.mode,
     title: m.title ?? '',
+    config: m.config ?? {},
   }))
 
   return `你是 HiComu 的页面实时创作助手。用户正在自己的「${ctx.space.name}」（${ctx.space.kind === 'home' ? '个人家' : '社区'}）真实画布上，通过页面底部输入框直接告诉你想改变什么。
@@ -326,6 +337,7 @@ ${buildHiComuSdkGuide()}
 ## 当前页面实时状态
 - 当前空间主题配色 theme: ${JSON.stringify(ctx.space.theme)}
 - 当前皮肤 skin: ${JSON.stringify(ctx.portal.skin ?? null)}
+- 当前页面排布设置: ${JSON.stringify({ contentAlign: ctx.portal.contentAlign ?? 'top', layoutSync: ctx.portal.layoutSync ?? 'linked' })}
 - 当前动态背景 backdrop: ${JSON.stringify(ctx.portal.backdrop ?? null)}
 - 当前浮层/彩蛋 overlays: ${JSON.stringify(ctx.portal.overlays ?? [])}
 - 当前主页模块列表 modules: ${JSON.stringify(modulesSummary)}
@@ -356,7 +368,7 @@ ${ctx.focusedPlugin.code.slice(0, 24000)}
   "actions": [
     // 可包含 1 个或多个动作，按需选用：
 
-    // 1) 调整页面整体视觉皮肤（支持同时配亮色与暗色渐变以适配用户的亮/暗色设置；传 null 表示还原默认）
+    // 1) 调整页面整体视觉皮肤与壳层外观（支持亮/暗渐变、导航栏形态、无边框头图；传 null 表示还原默认）
     {
       "type": "update_skin",
       "skin": {
@@ -366,8 +378,17 @@ ${ctx.focusedPlugin.code.slice(0, 24000)}
         "blurPx": 14,
         "radius": 18,
         "tone": "auto", // "auto"（跟随用户亮暗自动适配）| "light"（强制亮色）| "dark"（强制深色，如星空夜景）
+        "chromeLayout": "sidebar", // "sidebar"（默认左侧栏）| "topbar"（顶部单行导航）
+        "heroMode": false, // true 时空间头图采用无边框大标题样式
         "fontFamily": null
       }
+    },
+
+    // 1b) 调整页面排布对齐或双端同步策略
+    {
+      "type": "update_page_settings",
+      "contentAlign": "top", // "top"（默认顶对齐）| "center"（居中集中 Bento 排布）
+      "layoutSync": "linked" // "linked"（联动）| "content"（仅同步内容）| "independent"（双端独立）
     },
 
     // 2) 在页面上新增或更新一个交互卡片/小部件（如书单、番茄钟、音乐播放器、相册、看板等）
@@ -378,7 +399,8 @@ ${ctx.focusedPlugin.code.slice(0, 24000)}
       "description": "一句话说明",
       "icon": "从 ${COMMUNITY_PLUGIN_ICONS.join('|')} 中选一个",
       "title": "模块标题（可选）",
-      "hideTitle": true,
+      "hideTitle": true, // true 为隐藏外层标题框（无边框展开模式），false 显示外层卡片标题栏
+      "widgetHeight": null, // 可选：80~1600 固定沙箱高度（px）；留空/null 为自适应
       "position": "bottom", // "top" | "bottom" | 数字索引
       "libs": [], // 用 Three.js 填 ["three"]，且脚本内务必检测 window.THREE 不存在时优雅降级 Canvas 2D
       "embedDomains": [], // 若嵌入网易云/B站等 iframe 必须列出域名，如 ["music.163.com"]
@@ -418,8 +440,8 @@ ${ctx.focusedPlugin.code.slice(0, 24000)}
       "code": "完整 <!doctype html>（支持 hic.ui.close() 关闭）"
     },
 
-    // 6) 微调页面上已有模块的标题或配置参数
-    { "type": "update_module", "moduleId": "目标模块 id", "title": "新标题", "config": { ... } },
+    // 6) 微调页面上已有模块的标题、呈现形态或配置参数（如 hideTitle 无边框展开、widgetHeight 固定高度或 null 自适应）
+    { "type": "update_module", "moduleId": "目标模块 id", "title": "新标题", "mode": "widget", "config": { "hideTitle": true, "widgetHeight": 320 } },
 
     // 7) 删除某个模块
     { "type": "remove_module", "moduleId": "目标模块 id" }${
@@ -544,6 +566,20 @@ export function parseSpaceAgentPlan(
         type: 'update_skin',
         skin: raw.skin === null ? null : isRecord(raw.skin) ? (raw.skin as SpaceSkinConfig) : null,
       })
+    } else if (raw.type === 'update_page_settings') {
+      const contentAlign =
+        raw.contentAlign === 'top' || raw.contentAlign === 'center' ? raw.contentAlign : undefined
+      const layoutSync =
+        raw.layoutSync === 'linked' || raw.layoutSync === 'content' || raw.layoutSync === 'independent'
+          ? raw.layoutSync
+          : undefined
+      if (contentAlign || layoutSync) {
+        actions.push({
+          type: 'update_page_settings',
+          ...(contentAlign ? { contentAlign } : {}),
+          ...(layoutSync ? { layoutSync } : {}),
+        })
+      }
     } else if (raw.type === 'clear_backdrop') {
       actions.push({ type: 'clear_backdrop' })
     } else if (raw.type === 'clear_personal_skin') {
@@ -597,6 +633,7 @@ export function parseSpaceAgentPlan(
         type: 'update_module',
         moduleId: raw.moduleId,
         ...(typeof raw.title === 'string' ? { title: raw.title } : {}),
+        ...(isPortalModuleMode(raw.mode) ? { mode: raw.mode } : {}),
         ...(isRecord(raw.config) ? { config: raw.config } : {}),
       })
     } else if (raw.type === 'upsert_widget' && typeof raw.code === 'string' && raw.code.trim()) {
@@ -611,6 +648,9 @@ export function parseSpaceAgentPlan(
         icon: typeof raw.icon === 'string' ? raw.icon : 'puzzle',
         ...(typeof raw.title === 'string' ? { title: raw.title } : {}),
         hideTitle: raw.hideTitle === true,
+        ...(typeof raw.widgetHeight === 'number' && Number.isFinite(raw.widgetHeight) && raw.widgetHeight > 0
+          ? { widgetHeight: Math.max(80, Math.min(1600, Math.round(raw.widgetHeight))) }
+          : {}),
         position:
           raw.position === 'top' || raw.position === 'bottom' || typeof raw.position === 'number'
             ? raw.position
@@ -1030,6 +1070,10 @@ export async function applySpaceAgentPlan(
     if (action.type === 'update_skin') {
       portalDirty = true
       portal.skin = action.skin === null ? null : { ...(portal.skin ?? {}), ...action.skin }
+    } else if (action.type === 'update_page_settings') {
+      portalDirty = true
+      if (action.contentAlign) portal.contentAlign = action.contentAlign
+      if (action.layoutSync) portal.layoutSync = action.layoutSync
     } else if (action.type === 'clear_backdrop') {
       portalDirty = true
       portal.backdrop = null
@@ -1113,15 +1157,21 @@ export async function applySpaceAgentPlan(
       )
     } else if (action.type === 'update_module') {
       portalDirty = true
-      portal.modules = portal.modules.map((m) =>
-        m.id === action.moduleId
-          ? {
-              ...m,
-              ...(action.title !== undefined ? { title: action.title || undefined } : {}),
-              ...(action.config ? { config: { ...m.config, ...action.config } } : {}),
-            }
-          : m,
-      )
+      portal.modules = portal.modules.map((m) => {
+        if (m.id !== action.moduleId) return m
+        const mergedCfg = action.config ? { ...m.config, ...action.config } : m.config
+        if (action.config && action.config.widgetHeight === null) {
+          delete mergedCfg.widgetHeight
+        }
+        const allowedModes = moduleModesFor(m.pluginId)
+        const nextMode = action.mode && allowedModes.includes(action.mode) ? action.mode : m.mode
+        return {
+          ...m,
+          mode: nextMode,
+          ...(action.title !== undefined ? { title: action.title || undefined } : {}),
+          config: mergedCfg,
+        }
+      })
     } else if (action.type === 'upsert_widget') {
       portalDirty = true
       const targetPluginId = await resolveEditablePluginId(action.pluginId)
@@ -1159,6 +1209,9 @@ export async function applySpaceAgentPlan(
         ...defaultConfigFromSchema(saved.manifest.configSchema),
         ...(action.config ?? {}),
         ...(action.hideTitle ? { hideTitle: true } : {}),
+        ...(typeof action.widgetHeight === 'number' && action.widgetHeight > 0
+          ? { widgetHeight: action.widgetHeight }
+          : {}),
       }
       const existingIdx = portal.modules.findIndex(
         (m) => m.pluginId === saved.pluginId || (action.pluginId && m.pluginId === action.pluginId),

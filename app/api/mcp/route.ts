@@ -23,6 +23,8 @@ import {
 import { loadPersonalPlugins, resolvePersonalPluginRuntime, savePersonalPlugins } from '../../../lib/personal-plugins'
 import { loadEditablePortal, savePortalConfig } from '../../../lib/portal'
 import { sanitizeSpaceSkin } from '../../../lib/portal-config'
+import { parsePortalLayouts } from '../../../lib/portal-layout'
+import { isPortalModuleMode, moduleModesFor } from '../../../lib/portal-modules'
 import { deployPluginToSpace } from '../../../lib/plugin-deploy'
 import { loadCommunityManifest } from '../../../lib/plugins/host'
 import { isSiteAdmin } from '../../../lib/users'
@@ -171,7 +173,7 @@ const MCP_TOOLS = [
   {
     name: 'hicomu_get_layout',
     description:
-      'Inspect the current UI layout of a space (modules, backdrop, overlays, skin) or your personal shell mounts (tabs, docks, skin, backdrop) when spaceId is omitted.',
+      'Inspect the current UI layout of a space (modules, dual-device grid layouts, contentAlign, layoutSync, backdrop, overlays, skin including chromeLayout/heroMode) or your personal shell mounts (tabs, docks, skin, backdrop) when spaceId is omitted.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -182,7 +184,7 @@ const MCP_TOOLS = [
   {
     name: 'hicomu_manage_layout',
     description:
-      'Control and adjust UI layout on a space or personal shell: remove/unmount widgets, reorder modules, update module title/config, toggle/remove backdrop, overlays, skin, or personal tabs/docks.',
+      'Control and adjust UI layout on a space or personal shell: update/reorder/remove modules (including mode, hideTitle borderless widget mode, widgetHeight), set dual-device grid layouts (desktop 12-col / mobile 4-col), update page settings (contentAlign top/center, layoutSync linked/content/independent), patch or remove skin (chromeLayout sidebar/topbar, heroMode, gradients, blur, radius, tone, customVars), toggle/remove backdrop and overlays, or manage personal tabs/docks.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -193,6 +195,9 @@ const MCP_TOOLS = [
             'remove_module',
             'reorder_modules',
             'update_module',
+            'set_device_layout',
+            'update_page_settings',
+            'update_skin',
             'remove_backdrop',
             'toggle_backdrop',
             'remove_overlay',
@@ -204,11 +209,56 @@ const MCP_TOOLS = [
         },
         moduleId: { type: 'string', description: 'Portal module ID for remove_module / update_module' },
         moduleIds: { type: 'array', items: { type: 'string' }, description: 'Ordered module IDs for reorder_modules' },
-        pluginId: { type: 'string', description: 'Plugin ID for remove_module / remove_overlay / toggle_overlay / personal mounts' },
+        pluginId: { type: 'string', description: 'Plugin ID for remove_module / update_module / remove_overlay / toggle_overlay / personal mounts' },
         overlayId: { type: 'string', description: 'Overlay ID for remove_overlay / toggle_overlay' },
         title: { type: 'string', description: 'New title for update_module' },
+        mode: {
+          type: 'string',
+          enum: ['widget', 'entry', 'stream', 'header', 'chat', 'text', 'image', 'music', 'explore'],
+          description: 'Module render mode for update_module (e.g. widget vs entry for custom plugins)',
+        },
         enabled: { type: 'boolean', description: 'Enable/disable flag for toggle_backdrop / toggle_overlay' },
-        config: { type: 'object', description: 'Partial config patch for update_module' },
+        config: {
+          type: 'object',
+          description:
+            'Partial config patch for update_module (e.g. { hideTitle: true } for borderless expand mode, { widgetHeight: 360 } or { widgetHeight: null } for auto height)',
+        },
+        skin: {
+          type: ['object', 'null'],
+          description:
+            'Skin patch object for update_skin (bgGradient, bgGradientDark, bgImage, bgImageDark, surfaceOpacity, blurPx, radius, primary, fontFamily, tone, chromeLayout: "sidebar"|"topbar", heroMode: boolean, customVars, customVarsDark), or null to reset',
+        },
+        contentAlign: {
+          type: 'string',
+          enum: ['top', 'center'],
+          description: 'Page alignment mode for update_page_settings (top or centered Bento layout)',
+        },
+        layoutSync: {
+          type: 'string',
+          enum: ['linked', 'content', 'independent'],
+          description: 'Desktop-mobile sync mode for update_page_settings',
+        },
+        device: {
+          type: 'string',
+          enum: ['desktop', 'mobile'],
+          description: 'Target device for set_device_layout (desktop: 12 cols, mobile: 4 cols)',
+        },
+        placements: {
+          type: 'array',
+          description: 'Full non-overlapping placement list for set_device_layout',
+          items: {
+            type: 'object',
+            properties: {
+              moduleId: { type: 'string' },
+              x: { type: 'integer' },
+              y: { type: 'integer' },
+              w: { type: 'integer' },
+              h: { type: 'integer' },
+              presentation: { type: 'string', enum: ['entry'] },
+            },
+            required: ['moduleId', 'x', 'y', 'w', 'h'],
+          },
+        },
       },
       required: ['action'],
     },
@@ -509,6 +559,24 @@ async function handleToolCall(user: User, name: string, args: Record<string, unk
 
       if (!spaceId) {
         const current = await loadPersonalPlugins(user.username)
+        if (action === 'update_skin') {
+          if (args.skin === null) {
+            const saved = await savePersonalPlugins(user.username, { ...current, skin: undefined })
+            return toolText({ ok: true, scope: 'personal', ...saved })
+          }
+          if (typeof args.skin !== 'object' || !args.skin || Array.isArray(args.skin)) {
+            throw new Error('update_skin 需要 skin 对象或 null')
+          }
+          const nextSkin = sanitizeSpaceSkin({
+            ...(current.skin ?? {}),
+            ...(args.skin as Record<string, unknown>),
+          })
+          const saved = await savePersonalPlugins(user.username, {
+            ...current,
+            skin: nextSkin ?? undefined,
+          })
+          return toolText({ ok: true, scope: 'personal', ...saved })
+        }
         if (action === 'remove_skin') {
           const saved = await savePersonalPlugins(user.username, { ...current, skin: undefined })
           return toolText({ ok: true, scope: 'personal', ...saved })
@@ -531,7 +599,7 @@ async function handleToolCall(user: User, name: string, args: Record<string, unk
           })
           return toolText({ ok: true, scope: 'personal', ...saved })
         }
-        throw new Error('个人壳层仅支持 remove_skin / remove_backdrop / remove_personal_tab / remove_personal_dock')
+        throw new Error('个人壳层仅支持 update_skin / remove_skin / remove_backdrop / remove_personal_tab / remove_personal_dock')
       }
 
       const auth = await canAuthorInSpace(spaceId, user.username)
@@ -557,14 +625,63 @@ async function handleToolCall(user: User, name: string, args: Record<string, unk
         const moduleId = typeof args.moduleId === 'string' ? args.moduleId.trim() : ''
         const idx = portal.modules.findIndex((m) => (moduleId ? m.id === moduleId : m.pluginId === pluginId))
         if (idx < 0) throw new Error('找不到目标模块')
+        const targetMod = portal.modules[idx]
         const patchCfg =
           typeof args.config === 'object' && args.config !== null && !Array.isArray(args.config)
             ? (args.config as Record<string, unknown>)
             : null
+        const mergedCfg = patchCfg ? { ...targetMod.config, ...patchCfg } : targetMod.config
+        if (patchCfg && patchCfg.widgetHeight === null) {
+          delete mergedCfg.widgetHeight
+        }
+        const allowedModes = moduleModesFor(targetMod.pluginId)
+        const nextMode =
+          isPortalModuleMode(args.mode) && allowedModes.includes(args.mode) ? args.mode : targetMod.mode
         portal.modules[idx] = {
-          ...portal.modules[idx],
+          ...targetMod,
+          mode: nextMode,
           ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
-          ...(patchCfg ? { config: { ...portal.modules[idx].config, ...patchCfg } } : {}),
+          config: mergedCfg,
+        }
+      } else if (action === 'set_device_layout') {
+        const device = args.device === 'desktop' || args.device === 'mobile' ? args.device : null
+        if (!device || !Array.isArray(args.placements)) {
+          throw new Error('set_device_layout 需要 device ("desktop"|"mobile") 与 placements 数组')
+        }
+        const existingLayouts = portal.layouts ?? { desktop: [], mobile: [] }
+        const parsed = parsePortalLayouts(
+          {
+            ...existingLayouts,
+            [device]: args.placements,
+          },
+          portal.modules,
+        )
+        if (!parsed) throw new Error('排布坐标不合法或存在重叠')
+        portal.layouts = parsed
+        portal.publishedLayout = 'grid'
+      } else if (action === 'update_page_settings') {
+        let changed = false
+        if (args.contentAlign === 'top' || args.contentAlign === 'center') {
+          portal.contentAlign = args.contentAlign
+          changed = true
+        }
+        if (args.layoutSync === 'linked' || args.layoutSync === 'content' || args.layoutSync === 'independent') {
+          portal.layoutSync = args.layoutSync
+          changed = true
+        }
+        if (!changed) {
+          throw new Error('update_page_settings 需要 contentAlign ("top"|"center") 或 layoutSync ("linked"|"content"|"independent")')
+        }
+      } else if (action === 'update_skin') {
+        if (args.skin === null) {
+          portal.skin = null
+        } else if (typeof args.skin === 'object' && args.skin && !Array.isArray(args.skin)) {
+          portal.skin = sanitizeSpaceSkin({
+            ...(portal.skin ?? {}),
+            ...(args.skin as Record<string, unknown>),
+          })
+        } else {
+          throw new Error('update_skin 需要 skin 对象或 null')
         }
       } else if (action === 'remove_backdrop') {
         portal.backdrop = null

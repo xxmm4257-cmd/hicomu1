@@ -10,7 +10,8 @@ import CommunityPluginFrame from './CommunityPluginFrame'
 import { SpacePluginLayers, type SerializedPluginRuntime } from './SpacePluginLayers'
 import { GlobalCreatorDialog, type CreatorEditableSpace } from './GlobalCreatorDialog'
 import { activeTab, BottomTabs, NAV_TABS } from './BottomTabs'
-import { SideNav } from './SideNav'
+import { CreatorSparkleIcon, SideNav } from './SideNav'
+import { Avatar } from './Avatar'
 import { CommunitySwitcher } from './CommunitySwitcher'
 import { MessageBanner } from './MessageBanner'
 import { NavCounter } from './NavCounter'
@@ -522,12 +523,72 @@ export function Shell({
                 })}
               </nav>
             </div>
-            {!user ? (
+            {user ? (
+              <div className="hc-topbar-right">
+                <button
+                  type="button"
+                  className={
+                    (inLayoutStudio ? spaceCreatorOpen : creatorMode)
+                      ? 'hc-topbar-icon-btn hc-topbar-creator-on'
+                      : 'hc-topbar-icon-btn'
+                  }
+                  onClick={toggleCreatorMode}
+                  aria-label={
+                    creatorBusy && (!creatorMode || !creatorOpen)
+                      ? '创作中…'
+                      : (inLayoutStudio ? spaceCreatorOpen : creatorMode)
+                        ? '关闭创作模式'
+                        : '开启创作模式'
+                  }
+                  aria-pressed={inLayoutStudio ? spaceCreatorOpen : creatorMode}
+                  title={
+                    creatorBusy && (!creatorMode || !creatorOpen)
+                      ? '创作中…'
+                      : (inLayoutStudio ? spaceCreatorOpen : creatorMode)
+                        ? '关闭创作模式'
+                        : '开启创作模式'
+                  }
+                  data-tour="nav-creator"
+                >
+                  <CreatorSparkleIcon />
+                  {creatorBusy && (!creatorMode || !creatorOpen) ? (
+                    <span className="hc-topbar-creator-dot" aria-hidden="true" />
+                  ) : null}
+                </button>
+                <Link
+                  href="/me"
+                  className="hc-topbar-avatar-link"
+                  aria-label={`前往个人中心：${user.displayName}`}
+                  title={user.displayName}
+                  data-tour="nav-user"
+                  onClick={(event) => {
+                    if (
+                      !event.defaultPrevented &&
+                      event.button === 0 &&
+                      !event.metaKey &&
+                      !event.ctrlKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    ) {
+                      startNavigate('/me')
+                    }
+                  }}
+                >
+                  <Avatar
+                    className="hc-topbar-avatar-circle"
+                    name={user.displayName}
+                    color={user.avatarColor}
+                    image={user.avatarImage}
+                    size={30}
+                  />
+                </Link>
+              </div>
+            ) : (
               <span className="hc-user hc-user-guest">
                 <Link href="/login">登录</Link>
                 <Link href="/register">注册</Link>
               </span>
-            ) : null}
+            )}
           </header>
           <main className="hc-main">
             {user && (personalSkin || personalBackdrop) ? (

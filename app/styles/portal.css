@@ -795,6 +795,11 @@
   -webkit-user-drag: none;
   user-select: none;
 }
+/* In layout edit modes, prevent embedded widget iframes (especially borderless `hideTitle` widgets
+ * where the iframe fills 100% of the cell) from swallowing click/pointer events meant to select or drag the cell. */
+.hc-portal-grid-editor .hc-portal-grid-cell iframe {
+  pointer-events: none;
+}
 .hc-portal-grid-editor[data-dragging='true'] .hc-portal-grid-cell {
   cursor: grabbing;
 }
@@ -3334,10 +3339,11 @@ body:has(.hc-space-layer-dock) .hc-shell-dock-wrap {
 
 /* ---- Global Creation Mode Floating AI Dialog ---- */
 .hc-topbar-right {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin-left: auto;
+  flex: none;
 }
 .hc-creator-toggle {
   appearance: none;

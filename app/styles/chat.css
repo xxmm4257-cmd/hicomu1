@@ -3,7 +3,7 @@
 /* Viewport lock scoped to conversation pages so only the message list scrolls.
    Community chat is wrapped by SpacePluginLayers (.hc-space-stage > .hc-space-foreground),
    so both the wrapper chain and the conversation section must participate in the flex column. */
-.hc-app:has(.hc-chat) { height: 100dvh; }
+.hc-app:has(.hc-chat) { height: 100vh; height: 100dvh; }
 .hc-app:has(.hc-chat) .hc-topbar { flex: none; }
 .hc-app:has(.hc-chat) .hc-main {
   display: flex;
@@ -23,8 +23,12 @@
 .hc-app:has(.hc-chat) .hc-main section:has(> .hc-chat) {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
+}
+.hc-app:has(.hc-chat) .hc-main .hc-space-foreground,
+.hc-app:has(.hc-chat) .hc-main section:has(> .hc-chat) {
+  overflow: hidden;
 }
 .hc-app:has(.hc-chat) .hc-main .hc-safe-banner,
 .hc-app:has(.hc-chat) .hc-main section:has(> .hc-chat) > .hc-page-head,
@@ -32,12 +36,13 @@
   flex: none;
 }
 
-.hc-chat { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.hc-chat { position: relative; display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; overflow: hidden; }
 
 .hc-messages {
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
@@ -45,7 +50,7 @@
   padding: 10px 0;
 }
 @supports not selector(:has(*)) {
-  .hc-messages { min-height: 40vh; max-height: calc(100dvh - 260px); }
+  .hc-messages { min-height: 40vh; max-height: calc(100vh - 260px); max-height: calc(100dvh - 260px); }
 }
 
 .hc-message-row { display: flex; align-items: flex-start; gap: 9px; max-width: 85%; }

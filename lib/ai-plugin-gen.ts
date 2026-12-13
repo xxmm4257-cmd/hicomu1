@@ -60,7 +60,7 @@ ${libsDoc}
 - \`hic.config.get()\` → 返回当前实例的配置对象（对应 \`configSchema\`）
 - \`hic.config.onChange((cfg) => ...)\` → 用户在普通模式调节参数时实时触发，无需刷新
 - \`hic.theme.onChange(({ colorScheme, vars }) => ...)\` → 宿主明暗/主题切换时触发
-- \`hic.theme.setSkin(patch)\` → 仅 \`theme-skin\` / \`space-backdrop\` 模式可用，向当前空间安全下发页面级皮肤覆盖（支持 \`bgImage\` / \`bgGradient\` / \`bgImageDark\` / \`bgGradientDark\` / \`surfaceOpacity\` / \`blurPx\` / \`fontFamily\` / \`radius\` / \`primary\` / \`tone\` / \`customVars\` / \`customVarsDark\`）
+- \`hic.theme.setSkin(patch)\` → 仅 \`theme-skin\` / \`space-backdrop\` 模式可用，向当前空间安全下发页面级皮肤覆盖（支持 \`bgImage\` / \`bgGradient\` / \`bgImageDark\` / \`bgGradientDark\` / \`surfaceOpacity\` / \`blurPx\` / \`fontFamily\` / \`radius\` / \`primary\` / \`tone\` / \`chromeLayout\` (\`'sidebar' | 'topbar'\`) / \`heroMode\` (\`boolean\` 无边框头图) / \`customVars\` / \`customVarsDark\`）
 - \`hic.ui.mode\` → \`'page' | 'widget' | 'backdrop' | 'overlay' | 'skin'\`
 - \`hic.ui.resize(height?)\` → 主动上报小部件高度（widget 模式也自带 ResizeObserver）
 - \`hic.ui.close()\` → 关闭当前浮层/彩蛋（overlay 模式）
@@ -93,7 +93,15 @@ ${libsDoc}
   }
 }
 \`\`\`
-支持的字段类型：\`string | textarea | number | boolean | color | select | image | audio | url\`。`
+支持的字段类型：\`string | textarea | number | boolean | color | select | image | audio | url\`。
+
+## 6. 主页模块与页面布局设置（MCP / 创作助手通用）
+- **自定义模块 \`config\`**：
+  - \`hideTitle\`: \`boolean\`（\`true\` 时隐藏外层卡片标题栏，进入无边框展开模式）
+  - \`widgetHeight\`: \`number\`（80~1600 px 固定沙箱高度；省略或 \`null\` 则按内容自适应）
+  - 模块形态 \`mode\`：自定义插件支持 \`'widget'\`（直接嵌入）与 \`'entry'\`（入口卡片）
+- **空间皮肤 \`skin\`**：除背景/毛玻璃/圆角/主色/明暗变量外，支持 \`chromeLayout: 'sidebar' | 'topbar'\`（左侧栏或顶部单行导航）与 \`heroMode: boolean\`（全幅背景上的无边框大标题头图）。
+- **页面级排布**：支持 \`contentAlign: 'top' | 'center'\`（顶部对齐 / 视口居中 Bento 排布）、\`layoutSync: 'linked' | 'content' | 'independent'\`（桌面↔手机排布同步策略），以及双端网格 \`layouts\`（桌面 12 列、手机 4 列，整数坐标 \`x/y/w/h\`，可选 \`presentation: 'entry'\`）。`
 }
 
 function buildSystemPrompt(context: {
@@ -132,7 +140,7 @@ ${context.currentDraft.code.slice(0, 32000)}
   "name": "简短中文插件名（<=20字）",
   "description": "一句话描述（<=60字）",
   "icon": "从 ${COMMUNITY_PLUGIN_ICONS.join('|')} 中选一个",
-  "surfaceKinds": ["home-widget" | "space-backdrop" | "space-overlay" | "page"],
+  "surfaceKinds": ["home-widget" | "space-backdrop" | "space-overlay" | "theme-skin" | "page"],
   "libs": [], // 若使用 Three.js 填 ["three"]，若无需要保持 []；当 window.THREE 未安装时需优雅降级到 Canvas 2D
   "embedDomains": [], // 若包含外部 iframe（如 music.163.com），必须把域名写进这里
   "permissions": [], // 仅从 ${COMMUNITY_PLUGIN_PERMISSIONS.join('|')} 中按最小权限声明

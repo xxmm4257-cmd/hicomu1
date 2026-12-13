@@ -4,6 +4,8 @@ import { getHomeById, isHomePlugin } from '../../../../../../../lib/homes'
 import { hideContent, loadContent, restoreContent, updateContent } from '../../../../../../../lib/content'
 import { syncBlogPlacements } from '../../../../../../../lib/blog-republish'
 import { assertPluginEnabled } from '../../../../../../../lib/plugins/host'
+import { isBlogCategory } from '../../../../../../../lib/blog-categories'
+import type { ContentVisibility } from '../../../../../../../lib/types'
 
 type Params = { id: string; plugin: string; contentId: string }
 
@@ -28,7 +30,14 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
     return apiError('unauthorized', '未登录', 401)
   }
 
-  let body: { body?: unknown; title?: unknown; format?: unknown; action?: unknown }
+  let body: {
+    body?: unknown
+    title?: unknown
+    format?: unknown
+    category?: unknown
+    visibility?: unknown
+    action?: unknown
+  }
   try {
     const parsed = (await request.json()) as unknown
     if (!parsed || typeof parsed !== 'object') return apiError('invalid_input', '请求格式错误', 400)
@@ -46,7 +55,7 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
     if (!PLUGIN_ID_RE.test(plugin) || !isHomePlugin(plugin)) {
       return apiError('not_found', '内容不存在', 404)
     }
-    await assertPluginEnabled(id, plugin)
+    const enabledPlugin = await assertPluginEnabled(id, plugin)
     const item = await findItem(id, plugin, contentId)
     if (!item) return apiError('not_found', '内容不存在', 404)
 
@@ -57,6 +66,18 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
     if (typeof body.body !== 'string' || !body.body.trim()) {
       return apiError('invalid_input', '内容为空', 400)
     }
+    if (body.category !== undefined) {
+      if (typeof body.category !== 'string') return apiError('invalid_input', '分类不正确', 400)
+      if (plugin === 'blog' && !isBlogCategory(body.category)) return apiError('invalid_input', '分类不正确', 400)
+    }
+    if (
+      body.visibility !== undefined &&
+      body.visibility !== 'author' &&
+      body.visibility !== 'members' &&
+      body.visibility !== 'public'
+    ) {
+      return apiError('invalid_input', '可见性不正确', 400)
+    }
     const updated = await updateContent({
       community: home,
       item,
@@ -64,6 +85,11 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
       body: body.body,
       title: typeof body.title === 'string' ? body.title : undefined,
       format: body.format === 'markdown' ? 'markdown' : undefined,
+      ...(typeof body.category === 'string' ? { category: body.category } : {}),
+      plugin: enabledPlugin,
+      ...(body.visibility !== undefined
+        ? { visibility: body.visibility as ContentVisibility }
+        : {}),
     })
     if (plugin === 'blog') {
       await syncBlogPlacements({
@@ -72,6 +98,10 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
         actor: user,
         title: updated.title ?? '',
         body: updated.body,
+        ...(updated.category !== undefined ? { category: updated.category } : {}),
+        ...(body.visibility !== undefined
+          ? { visibility: body.visibility as ContentVisibility }
+          : {}),
       })
     }
     return json({ item: updated })

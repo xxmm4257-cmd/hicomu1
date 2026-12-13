@@ -168,7 +168,7 @@ async function writeImage(
     if (used + bytes.length > quota) throw new Error(quotaError)
     const name = `${id()}.${EXT[canonical]}`
     await fs.mkdir(dir, { recursive: true })
-    await fs.writeFile(path.join(dir, name), bytes)
+    await fs.writeFile(path.join(/*turbopackIgnore: true*/ dir, name), bytes)
     return name
   })
 }

@@ -168,7 +168,7 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
           data-module-mode={module.mode}
           data-effective-view={effectiveModuleView(module, placement)}
           data-span-h={placement.h > 1 ? 'multi' : 'single'}
-          data-selected={renderControls ? selectedId === module.id : undefined}
+          data-selected={renderControls || onSelectModule ? selectedId === module.id : undefined}
           onPointerDown={onCellPointerDown ? (event) => onCellPointerDown(event, placement) : undefined}
           onClick={onSelectModule ? (event) => {
             const target = event.target as Element

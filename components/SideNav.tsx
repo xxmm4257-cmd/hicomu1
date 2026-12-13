@@ -27,7 +27,7 @@ function SidebarToggleIcon() {
   )
 }
 
-function CreatorSparkleIcon() {
+export function CreatorSparkleIcon() {
   return (
     <svg
       width="18"
