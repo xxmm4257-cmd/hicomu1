@@ -25,9 +25,9 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
   const [error, setError] = useState('')
   const router = useRouter()
 
-  async function save(patch: Pick<Prefs, 'theme' | 'density' | 'explore'>) {
+  async function save(patch: Pick<Prefs, 'theme' | 'explore'>) {
     const previous = prefs
-    const next = { ...prefs, ...patch }
+    const next: Prefs = { ...prefs, ...patch, density: 'comfortable' }
     setPrefs(next)
     setStatus('saving')
     setError('')
@@ -38,7 +38,7 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           theme: next.theme,
-          density: next.density,
+          density: 'comfortable',
           explore: next.explore,
         }),
       })
@@ -69,7 +69,6 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
           onChange={(event) =>
             save({
               theme: event.target.value as Prefs['theme'],
-              density: prefs.density,
               explore: prefs.explore,
             })
           }
@@ -77,24 +76,6 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
           <option value="system">跟随系统</option>
           <option value="light">浅色</option>
           <option value="dark">深色</option>
-        </select>
-      </label>
-      <label className="hc-field">
-        密度
-        <select
-          className="hc-input"
-          value={prefs.density}
-          disabled={status === 'saving'}
-          onChange={(event) =>
-            save({
-              theme: prefs.theme,
-              density: event.target.value as Prefs['density'],
-              explore: prefs.explore,
-            })
-          }
-        >
-          <option value="comfortable">舒适</option>
-          <option value="compact">紧凑</option>
         </select>
       </label>
       <label className="hc-checkbox">
@@ -105,7 +86,6 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
           onChange={(event) =>
             save({
               theme: prefs.theme,
-              density: prefs.density,
               explore: event.target.checked,
             })
           }

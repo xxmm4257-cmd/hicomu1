@@ -5,7 +5,7 @@ import { getPrefs } from '@/lib/prefs'
 import { BackLink } from '@/components/BackLink'
 import { AppearanceForm } from '@/components/AppearanceForm'
 
-/** 设置: appearance (theme/density) and the 探索 feed switch. */
+/** 设置: appearance (theme) and the 探索 feed switch. */
 export default async function SettingsPage() {
   const user = await requireUser()
   const prefs = await getPrefs(user.username)

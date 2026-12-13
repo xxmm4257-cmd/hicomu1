@@ -131,12 +131,17 @@ export function SiteOnboardingTour({
   initialDone: boolean
   onActiveChange?: (active: boolean) => void
 }) {
+  const [mounted, setMounted] = useState(false)
   const [open, setOpen] = useState(!initialDone)
   const [stepIndex, setStepIndex] = useState(0)
   const [targetRect, setTargetRect] = useState<Rect | null>(null)
   const [cardHeight, setCardHeight] = useState(240)
   const [saving, setSaving] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const step = TOUR_STEPS[stepIndex] ?? TOUR_STEPS[0]
 
@@ -149,7 +154,7 @@ export function SiteOnboardingTour({
   }, [step])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !mounted) return
     measure()
     const raf = window.requestAnimationFrame(measure)
     window.addEventListener('resize', measure)
@@ -175,7 +180,7 @@ export function SiteOnboardingTour({
       observer?.disconnect()
       if (sideTimer !== null) window.clearTimeout(sideTimer)
     }
-  }, [open, measure])
+  }, [open, mounted, measure])
 
   useEffect(() => {
     onActiveChange?.(open)
@@ -216,7 +221,7 @@ export function SiteOnboardingTour({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [open, finishTour])
 
-  if (!open) return null
+  if (!open || !mounted) return null
 
   const isFirst = stepIndex === 0
   const isLast = stepIndex === TOUR_STEPS.length - 1

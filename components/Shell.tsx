@@ -401,7 +401,7 @@ export function Shell({
       ref={appRef}
       className="hc-app"
       data-theme={dark ? 'dark' : 'light'}
-      data-density={prefs.density}
+      data-density="comfortable"
       data-side-expanded={sideExpanded ? 'true' : 'false'}
       data-personal-chrome={personalSkin?.chromeLayout === 'topbar' ? 'topbar' : undefined}
       style={vars}

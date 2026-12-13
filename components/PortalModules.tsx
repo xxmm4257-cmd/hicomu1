@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
 import type { Space, User } from '@/lib/types'
 import type { ResolvedPortalModule } from '@/lib/portal-config'
@@ -166,16 +167,32 @@ function StreamSection({
   )
 }
 
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
+
+function validIconColor(raw: unknown): string | undefined {
+  return typeof raw === 'string' && HEX_COLOR_RE.test(raw.trim()) ? raw.trim() : undefined
+}
+
 function ChatEntry({
   basePath,
   title,
+  iconColor,
 }: {
   basePath: string
   title?: string
+  iconColor?: string
 }) {
   return (
-    <Link className="hc-pinned" href={`${basePath}/chat`}>
-      <span className="hc-pinned-icon" aria-hidden="true">
+    <Link
+      className="hc-pinned"
+      href={`${basePath}/chat`}
+      style={iconColor ? ({ '--hc-module-accent': iconColor } as CSSProperties) : undefined}
+    >
+      <span
+        className="hc-pinned-icon"
+        aria-hidden="true"
+        style={iconColor ? { background: iconColor } : undefined}
+      >
         #
       </span>
       <span className="hc-pinned-body">
@@ -251,9 +268,20 @@ function EntryLink({
   module: ResolvedPortalModule
   basePath: string
 }) {
+  const iconColor = validIconColor(module.config.iconColor)
   return (
-    <Link className="hc-module" data-plugin={module.plugin.id} href={`${basePath}/${routeOf(module)}`}>
-      <span className="hc-module-icon" data-plugin={module.plugin.id} aria-hidden="true">
+    <Link
+      className="hc-module"
+      data-plugin={module.plugin.id}
+      href={`${basePath}/${routeOf(module)}`}
+      style={iconColor ? ({ '--hc-module-accent': iconColor } as CSSProperties) : undefined}
+    >
+      <span
+        className="hc-module-icon"
+        data-plugin={module.plugin.id}
+        aria-hidden="true"
+        style={iconColor ? { color: iconColor } : undefined}
+      >
         <ModuleEntryIcon pluginId={module.plugin.id} />
       </span>
       <span className="hc-module-title">{module.title ?? module.plugin.name}</span>
@@ -313,7 +341,7 @@ export function PortalModuleView({
   }
   if (module.mode === 'chat') {
     if (space.kind !== 'community') return null
-    return <ChatEntry basePath={basePath} title={module.title} />
+    return <ChatEntry basePath={basePath} title={module.title} iconColor={validIconColor(module.config.iconColor)} />
   }
   if (module.mode === 'text') {
     return (

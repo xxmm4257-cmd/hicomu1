@@ -5,16 +5,28 @@
    so both the wrapper chain and the conversation section must participate in the flex column. */
 .hc-app:has(.hc-chat) { height: 100dvh; }
 .hc-app:has(.hc-chat) .hc-topbar { flex: none; }
-.hc-app:has(.hc-chat) .hc-main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.hc-app:has(.hc-chat) .hc-main > .hc-space-stage,
-.hc-app:has(.hc-chat) .hc-main > .hc-space-stage > .hc-space-foreground,
+.hc-app:has(.hc-chat) .hc-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.hc-app:has(.hc-chat) .hc-main,
+.hc-app[data-space-immersed="true"]:has(.hc-chat) .hc-main {
+  padding-bottom: 0;
+}
+.hc-app:has(.hc-chat):has(.hc-creator-dialog[aria-hidden="false"]) .hc-main {
+  padding-bottom: 220px;
+}
+.hc-app:has(.hc-chat) .hc-main .hc-space-stage,
+.hc-app:has(.hc-chat) .hc-main .hc-space-foreground,
 .hc-app:has(.hc-chat) .hc-main section:has(> .hc-chat) {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
 }
-.hc-app:has(.hc-chat) .hc-main > .hc-space-stage > .hc-safe-banner,
+.hc-app:has(.hc-chat) .hc-main .hc-safe-banner,
 .hc-app:has(.hc-chat) .hc-main section:has(> .hc-chat) > .hc-page-head,
 .hc-app:has(.hc-chat) .hc-main section:has(> .hc-chat) > .hc-page-title {
   flex: none;
@@ -149,7 +161,13 @@
   flex: none;
   background: var(--hc-bg);
   border-top: 1px solid var(--hc-border);
-  padding: 8px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+}
+@container hc-app (max-width: 759px) {
+  /* Bottom tabs sit directly beneath .hc-main and already absorb safe-area-inset-bottom. */
+  .hc-chat-composer {
+    padding-bottom: 8px;
+  }
 }
 .hc-chat-composer-row { display: flex; gap: 8px; align-items: flex-end; }
 .hc-chat-composer-row .hc-input { flex: 1; min-width: 0; }

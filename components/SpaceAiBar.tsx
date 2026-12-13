@@ -57,14 +57,18 @@ function chatStorageKey(spaceId: string): string {
   return `hicomu-space-creator-messages-v1:${spaceId}`
 }
 
-function readSettings(siteDefaultConfigured: boolean): StoredAiSettings {
-  const fallback: StoredAiSettings = {
+function defaultSettings(siteDefaultConfigured: boolean): StoredAiSettings {
+  return {
     useSiteDefault: siteDefaultConfigured,
     providerId: 'deepseek',
     baseUrl: findAiPreset('deepseek')?.baseUrl ?? 'https://api.deepseek.com/v1',
     model: findAiPreset('deepseek')?.defaultModel ?? 'deepseek-chat',
     keysByProvider: {},
   }
+}
+
+function readSettings(siteDefaultConfigured: boolean): StoredAiSettings {
+  const fallback = defaultSettings(siteDefaultConfigured)
   if (typeof window === 'undefined') return fallback
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -144,7 +148,7 @@ export function SpaceAiBar({
 }) {
   const router = useRouter()
   const [settings, setSettings] = useState<StoredAiSettings>(() =>
-    readSettings(siteAiDefault.configured),
+    defaultSettings(siteAiDefault.configured),
   )
   const [barVisible, setBarVisible] = useState(true)
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'chat' | 'config' | 'mcp'>('none')
@@ -157,7 +161,7 @@ export function SpaceAiBar({
   const [mcpCopied, setMcpCopied] = useState('')
   const [editingPluginId, setEditingPluginId] = useState<string | null>(null)
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<SpaceCreatorMessage[]>(() => readSpaceMessages(spaceId))
+  const [messages, setMessages] = useState<SpaceCreatorMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [statusText, setStatusText] = useState('')
   const [noticeText, setNoticeText] = useState('')
@@ -168,6 +172,8 @@ export function SpaceAiBar({
   const noticeTimerRef = useRef<number | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const anchorRef = useRef<HTMLDivElement | null>(null)
+  const settingsHydratedRef = useRef(false)
+  const messagesHydratedRef = useRef(false)
 
   // Keep floating buttons (plugin fab / dock) above the AI bar: publish its live height.
   useEffect(() => {
@@ -197,10 +203,18 @@ export function SpaceAiBar({
   }, [barVisible])
 
   useEffect(() => {
+    setSettings(readSettings(siteAiDefault.configured))
+    settingsHydratedRef.current = true
+  }, [siteAiDefault.configured])
+
+  useEffect(() => {
+    messagesHydratedRef.current = false
     setMessages(readSpaceMessages(spaceId))
+    messagesHydratedRef.current = true
   }, [spaceId])
 
   useEffect(() => {
+    if (!settingsHydratedRef.current) return
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
     } catch {
@@ -209,6 +223,7 @@ export function SpaceAiBar({
   }, [settings])
 
   useEffect(() => {
+    if (!messagesHydratedRef.current) return
     try {
       localStorage.setItem(chatStorageKey(spaceId), JSON.stringify(messages.slice(-24)))
     } catch {

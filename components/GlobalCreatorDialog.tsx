@@ -51,14 +51,18 @@ const SPACE_STARTERS = [
   '添加一个极简的每日一句与打卡小部件',
 ]
 
-function readAiSettings(siteDefaultConfigured: boolean): StoredAiSettings {
-  const fallback: StoredAiSettings = {
+function defaultAiSettings(siteDefaultConfigured: boolean): StoredAiSettings {
+  return {
     useSiteDefault: siteDefaultConfigured,
     providerId: 'deepseek',
     baseUrl: findAiPreset('deepseek')?.baseUrl ?? 'https://api.deepseek.com/v1',
     model: findAiPreset('deepseek')?.defaultModel ?? 'deepseek-chat',
     keysByProvider: {},
   }
+}
+
+function readAiSettings(siteDefaultConfigured: boolean): StoredAiSettings {
+  const fallback = defaultAiSettings(siteDefaultConfigured)
   if (typeof window === 'undefined') return fallback
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY)
@@ -134,7 +138,7 @@ export function GlobalCreatorDialog({
   const router = useRouter()
   const [targetMode, setTargetMode] = useState<'personal' | 'space'>('personal')
   const [settings, setSettings] = useState<StoredAiSettings>(() =>
-    readAiSettings(siteAiDefault.configured),
+    defaultAiSettings(siteAiDefault.configured),
   )
   const [configOpen, setConfigOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
@@ -143,7 +147,7 @@ export function GlobalCreatorDialog({
   const [mcpBusy, setMcpBusy] = useState(false)
   const [mcpCopied, setMcpCopied] = useState('')
   const [mcpTokens, setMcpTokens] = useState<Array<{ id: string; name: string; prefix: string; lastUsedAt: number | null }>>([])
-  const [messages, setMessages] = useState<CreatorChatMessage[]>(() => readStoredMessages())
+  const [messages, setMessages] = useState<CreatorChatMessage[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [statusText, setStatusText] = useState('')
@@ -153,12 +157,20 @@ export function GlobalCreatorDialog({
   const [editingPluginId, setEditingPluginId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+  const hydratedRef = useRef(false)
 
   // If user leaves an editable space, fall back cleanly to personal global mode.
   const effectiveMode: 'personal' | 'space' =
     targetMode === 'space' && editableSpace ? 'space' : 'personal'
 
   useEffect(() => {
+    setSettings(readAiSettings(siteAiDefault.configured))
+    setMessages(readStoredMessages())
+    hydratedRef.current = true
+  }, [siteAiDefault.configured])
+
+  useEffect(() => {
+    if (!hydratedRef.current) return
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
     } catch {
@@ -167,6 +179,7 @@ export function GlobalCreatorDialog({
   }, [settings])
 
   useEffect(() => {
+    if (!hydratedRef.current) return
     try {
       localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-24)))
     } catch {

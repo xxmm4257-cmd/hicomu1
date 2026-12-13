@@ -173,7 +173,10 @@ export default function CommunityPluginFrame({
   const logSeqRef = useRef(0)
   const roomEsRef = useRef<EventSource | null>(null)
 
-  const initialTheme = useMemo(() => readHostTheme(), [])
+  const initialTheme = useMemo(
+    () => (bridgeReady ? readHostTheme() : { vars: {}, colorScheme: 'light' as const }),
+    [bridgeReady],
+  )
   const initialThemeModeRef = useRef<'light' | 'dark'>(hostTheme ?? initialTheme.colorScheme)
   if (hostTheme) {
     // Capture the first authoritative hostTheme before iframe finishes building.
@@ -183,6 +186,7 @@ export default function CommunityPluginFrame({
   const embedsKey = (embedDomains ?? []).join(',')
 
   const srcDoc = useMemo(() => {
+    if (!bridgeReady) return ''
     const initialMode = initialThemeModeRef.current
     return buildPluginSrcDoc(html, {
       libSources,
@@ -202,7 +206,7 @@ export default function CommunityPluginFrame({
     })
     // Intentionally exclude instanceConfig & hostTheme: live edits/theme changes push via postMessage without reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, libsKey, embedsKey, initialTheme, mode])
+  }, [bridgeReady, html, libsKey, embedsKey, initialTheme, mode])
 
   // Clear stale runtime error whenever a fresh document is built.
   useEffect(() => {
@@ -211,13 +215,14 @@ export default function CommunityPluginFrame({
 
   // Simple content fingerprint so changing HTML/libs/embeds guarantees a clean iframe mount.
   const frameKey = useMemo(() => {
+    if (!bridgeReady) return `${mode}-ssr`
     let h = 2166136261
     for (let i = 0; i < srcDoc.length; i++) {
       h ^= srcDoc.charCodeAt(i)
       h = Math.imul(h, 16777619)
     }
     return `${mode}-${h >>> 0}`
-  }, [mode, srcDoc])
+  }, [bridgeReady, mode, srcDoc])
 
   // Push live config changes into the running iframe without reloading it.
   useEffect(() => {

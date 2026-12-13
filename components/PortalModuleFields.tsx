@@ -12,6 +12,14 @@ import type { PluginManifest, PortalModule, PortalModuleMode, SpaceKind } from '
 import { SchemaForm } from './SchemaForm'
 
 const ALIGN_LABEL: Record<string, string> = { left: '左对齐', center: '居中', right: '右对齐' }
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
+const ICON_COLOR_SWATCHES = [
+  { label: '琥珀', hex: '#d97706' },
+  { label: '天蓝', hex: '#0284c7' },
+  { label: '翠绿', hex: '#059669' },
+  { label: '玫红', hex: '#e11d48' },
+  { label: '紫罗兰', hex: '#7c3aed' },
+] as const
 
 export function PortalModuleFields({ draft: module, plugin, kind, apiBase, spaceId, uploading, update, onUpload, expertEditor }: {
   draft: PortalModule
@@ -29,6 +37,23 @@ export function PortalModuleFields({ draft: module, plugin, kind, apiBase, space
   const imageConfig = imageBlockConfig(module.config)
   const musicConfig = musicBlockConfig(module.config)
   const streamLayout = module.config.layout === 'grid' ? 'grid' : 'list'
+  const supportsIconColor =
+    module.mode === 'entry' ||
+    module.mode === 'stream' ||
+    module.mode === 'chat' ||
+    isCommunityPluginId(plugin.id)
+  const customIconColor =
+    typeof module.config.iconColor === 'string' && HEX_COLOR_RE.test(module.config.iconColor)
+      ? module.config.iconColor
+      : null
+  function setIconColor(nextHex: string | null) {
+    update((current) => {
+      const next = { ...current.config }
+      if (nextHex && HEX_COLOR_RE.test(nextHex)) next.iconColor = nextHex
+      else delete next.iconColor
+      return { ...current, config: next }
+    })
+  }
   return (
     <>
     {module.mode !== 'header' &&
@@ -382,6 +407,9 @@ export function PortalModuleFields({ draft: module, plugin, kind, apiBase, space
                   ? { widgetHeight: current.config.widgetHeight }
                   : {}),
                 ...(current.config.registeredOnly ? { registeredOnly: true } : {}),
+                ...(typeof current.config.iconColor === 'string' && HEX_COLOR_RE.test(current.config.iconColor)
+                  ? { iconColor: current.config.iconColor }
+                  : {}),
               },
             }))
           }
@@ -549,6 +577,46 @@ export function PortalModuleFields({ draft: module, plugin, kind, apiBase, space
         />
         仅注册用户可预览（未登录隐藏）
       </label>
+    ) : null}
+
+    {supportsIconColor ? (
+      <div className="hc-field hc-studio-text-field">
+        <span>图标配色</span>
+        <div className="hc-icon-color-row">
+          <button
+            type="button"
+            className={`hc-icon-color-auto${!customIconColor ? ' hc-icon-color-auto-active' : ''}`}
+            aria-pressed={!customIconColor}
+            onClick={() => setIconColor(null)}
+          >
+            <span className="hc-icon-swatch-dot hc-icon-swatch-community" aria-hidden="true" />
+            跟随社区
+          </button>
+          {ICON_COLOR_SWATCHES.map((swatch) => {
+            const active = customIconColor?.toLowerCase() === swatch.hex
+            return (
+              <button
+                key={swatch.hex}
+                type="button"
+                className={`hc-icon-swatch${active ? ' hc-icon-swatch-active' : ''}`}
+                style={{ background: swatch.hex }}
+                title={swatch.label}
+                aria-label={`图标配色：${swatch.label}`}
+                aria-pressed={active}
+                onClick={() => setIconColor(swatch.hex)}
+              />
+            )
+          })}
+          <input
+            className="hc-color-input"
+            type="color"
+            value={customIconColor ?? '#3b82f6'}
+            aria-label="自定义图标颜色"
+            title="自定义颜色"
+            onChange={(event) => setIconColor(event.target.value)}
+          />
+        </div>
+      </div>
     ) : null}
 
     </>
