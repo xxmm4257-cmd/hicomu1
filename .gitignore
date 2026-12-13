@@ -16,3 +16,7 @@ android/build/
 android/app/build/
 public/hicomu.apk
 .DS_Store
+
+# Server-only deployment files (kept locally on server, ignored by AI Studio / GitHub)
+package-lock.json
+scripts/deploy.sh
