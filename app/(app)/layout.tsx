@@ -32,23 +32,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   /** Which plugin nav routes the switcher may preserve when changing community. */
   const routes: Record<string, string[]> = {}
   if (user) {
-    for (const community of communities) {
-      const membership = await getMembership(community.id, user.username)
-      if (membership) roles[community.id] = membership.role
-      try {
-        const plugins = await getEnabledPlugins(community.id)
-        routes[community.id] = [
-          ...new Set(
-            plugins.flatMap((plugin) =>
-              plugin.surfaces.flatMap((surface) => (surface.type === 'nav' ? [surface.route] : [])),
-            ),
-          ),
-        ]
-      } catch {
-        // A broken manifest must not take the whole shell down.
-        routes[community.id] = []
-      }
-    }
+    await Promise.all(
+      communities.map(async (community) => {
+        const [membership, pluginsResult] = await Promise.all([
+          getMembership(community.id, user.username),
+          getEnabledPlugins(community.id).catch(() => null),
+        ])
+        if (membership) roles[community.id] = membership.role
+        routes[community.id] = pluginsResult
+          ? [
+              ...new Set(
+                pluginsResult.flatMap((plugin) =>
+                  plugin.surfaces.flatMap((surface) => (surface.type === 'nav' ? [surface.route] : [])),
+                ),
+              ),
+            ]
+          : []
+      }),
+    )
   }
 
   // The explore page is its own Space with its own colours; the shell cannot read the

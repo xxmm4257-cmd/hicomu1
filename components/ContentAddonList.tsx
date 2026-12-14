@@ -12,12 +12,14 @@ export async function ContentAddonList({
   target,
   contentId,
   title,
+  position = 'bottom',
 }: {
   spaceId: string
   spaceKind: SpaceKind
   target: 'blog' | 'qa'
   contentId: string
   title?: string
+  position?: 'top' | 'bottom'
 }) {
   const plugins = await getEnabledPlugins(spaceId)
   const matching = plugins.filter((plugin) =>
@@ -35,9 +37,28 @@ export async function ContentAddonList({
   )
   if (runtimes.size === 0) return null
 
+  const positioned = matching.filter((plugin) => {
+    const rt = runtimes.get(plugin.id)
+    if (!rt) return false
+    const surface = plugin.surfaces.find(
+      (s) =>
+        s.type === 'content-addon' &&
+        (s.target === undefined || s.target === 'both' || s.target === target),
+    )
+    const cfgPos = rt.install.config?.position
+    const effectivePos =
+      cfgPos === 'top' || cfgPos === 'bottom'
+        ? cfgPos
+        : surface && surface.type === 'content-addon' && surface.position === 'top'
+          ? 'top'
+          : 'bottom'
+    return effectivePos === position
+  })
+  if (positioned.length === 0) return null
+
   return (
     <div className="hc-content-addons" aria-label="内容扩展">
-      {matching.map((plugin) => {
+      {positioned.map((plugin) => {
         const rt = runtimes.get(plugin.id)
         if (!rt) return null
         return (

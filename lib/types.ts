@@ -296,7 +296,7 @@ export type PluginSurface =
   | { type: 'shell-dock'; label?: string; defaultHeight?: number }
   | { type: 'chat-tool'; label: string }
   | { type: 'chat-card' }
-  | { type: 'content-addon'; target?: 'blog' | 'qa' | 'both' }
+  | { type: 'content-addon'; target?: 'blog' | 'qa' | 'both'; position?: 'top' | 'bottom' }
   | { type: 'join' }
   | { type: 'settings' }
 

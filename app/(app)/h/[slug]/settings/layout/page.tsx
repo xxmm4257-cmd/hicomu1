@@ -44,10 +44,9 @@ export default async function HomeLayoutPage({ params }: { params: Promise<{ slu
     .filter((install) => install.enabled)
     .map((install) => install.id)
 
-  const runtimeIds = new Set<string>([
-    ...modules.filter((m) => m.mode === 'widget').map((m) => m.plugin.id),
-    ...availablePlugins.map((p) => p.id),
-  ])
+  const runtimeIds = new Set<string>(
+    modules.filter((m) => m.mode === 'widget').map((m) => m.plugin.id),
+  )
   if (manifest.portal?.backdrop?.pluginId) runtimeIds.add(manifest.portal.backdrop.pluginId)
   if (manifest.portal?.skin?.pluginId) runtimeIds.add(manifest.portal.skin.pluginId)
   for (const ov of manifest.portal?.overlays ?? []) runtimeIds.add(ov.pluginId)

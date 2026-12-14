@@ -6,12 +6,13 @@ import {
   getCommunityPluginCode,
   getCommunityPluginRecord,
   isRecordAvailableForSpace,
+  listCommunityPluginRecords,
   manifestForVersion,
   resolveCommunityPluginManifest,
 } from '../community-plugins'
 import { loadPluginLibSources } from '../plugin-libs'
 import { officialPlugins } from './registry'
-import type { SpaceManifest, PluginInstall, PluginManifest } from '../types'
+import type { CommunityPluginRecord, Space, SpaceManifest, PluginInstall, PluginManifest } from '../types'
 
 export async function loadCommunityManifest(spaceId: string): Promise<SpaceManifest> {
   return readJson<SpaceManifest>(p.spaceManifest(spaceId), {
@@ -43,13 +44,17 @@ export async function resolvePlugin(
  * Resolve an install to the exact version it pinned. A missing/unapproved pinned version
  * falls back to the current approved one; a delisted plugin resolves to null.
  */
-async function resolveInstall(install: PluginInstall, spaceId?: string): Promise<PluginManifest | null> {
+async function resolveInstall(
+  install: PluginInstall,
+  spaceId?: string,
+  preloaded?: { records: Map<string, CommunityPluginRecord>; space: Space | null },
+): Promise<PluginManifest | null> {
   const official = officialPlugins[install.id]
   if (official) return official
-  const record = await getCommunityPluginRecord(install.id)
+  const record = preloaded ? preloaded.records.get(install.id) ?? null : await getCommunityPluginRecord(install.id)
   if (!record) return null
   if (spaceId) {
-    const space = await getSpaceById(spaceId)
+    const space = preloaded ? preloaded.space : await getSpaceById(spaceId)
     if (!space || !isRecordAvailableForSpace(record, space)) return null
   }
   return manifestForVersion(record, install.version) ?? manifestForVersion(record)
@@ -80,12 +85,19 @@ export function joinPluginId(manifest: SpaceManifest): string {
 
 export async function getEnabledPlugins(spaceId: string): Promise<PluginManifest[]> {
   const manifest = await loadCommunityManifest(spaceId)
+  const hasCustom = manifest.plugins.some((item) => item.enabled && !officialPlugins[item.id])
+  const preloaded = hasCustom
+    ? {
+        records: new Map((await listCommunityPluginRecords()).map((r) => [r.id, r] as const)),
+        space: await getSpaceById(spaceId),
+      }
+    : undefined
   const out: PluginManifest[] = []
   for (const install of manifest.plugins) {
     if (!install.enabled) continue
     // A delisted or removed community plugin disappears from the shell instead of
     // taking the whole page down.
-    const plugin = await resolveInstall(install, spaceId)
+    const plugin = await resolveInstall(install, spaceId, preloaded)
     if (plugin) out.push(plugin)
   }
   return out
@@ -98,9 +110,16 @@ export interface InstalledPluginState {
 
 export async function getInstalledPluginStates(spaceId: string): Promise<InstalledPluginState[]> {
   const manifest = await loadCommunityManifest(spaceId)
+  const hasCustom = manifest.plugins.some((item) => !officialPlugins[item.id])
+  const preloaded = hasCustom
+    ? {
+        records: new Map((await listCommunityPluginRecords()).map((r) => [r.id, r] as const)),
+        space: await getSpaceById(spaceId),
+      }
+    : undefined
   const out: InstalledPluginState[] = []
   for (const install of manifest.plugins) {
-    const plugin = await resolveInstall(install, spaceId)
+    const plugin = await resolveInstall(install, spaceId, preloaded)
     // Unavailable installs stay in the manifest (their data is still there) but are not
     // shown as toggles until the site relists the plugin.
     if (plugin) out.push({ plugin, enabled: install.enabled })

@@ -460,6 +460,15 @@ export async function SpaceBlogPost({
           ) : null}
         </header>
 
+        <ContentAddonList
+          spaceId={space.id}
+          spaceKind={space.kind}
+          target="blog"
+          contentId={view.id}
+          title={view.title}
+          position="top"
+        />
+
         <MarkdownBody source={view.body} />
 
         {images.length > 0 ? (

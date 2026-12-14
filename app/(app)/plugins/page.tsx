@@ -78,10 +78,13 @@ export default async function PublicPluginsPage({
     const communities = await listCommunitiesForUser(user.username)
     const candidateSpaces = [home]
 
-    for (const community of communities) {
-      const m = await getMembership(community.id, user.username)
+    const memberships = await Promise.all(
+      communities.map((community) => getMembership(community.id, user.username)),
+    )
+    for (let i = 0; i < communities.length; i++) {
+      const m = memberships[i]
       if (m && (m.role === 'owner' || m.role === 'admin' || m.role === 'builder')) {
-        candidateSpaces.push(community)
+        candidateSpaces.push(communities[i])
       }
     }
     if (viewerIsAdmin) {
@@ -171,7 +174,8 @@ export default async function PublicPluginsPage({
   }
 
   const personalConfig = user ? await loadPersonalPlugins(user.username) : { tabs: [], docks: [] }
-  const resolveName = (id: string) => records.find((r) => r.id === id)?.manifest.name ?? id
+  const recordNameById = new Map(records.map((r) => [r.id, r.manifest.name] as const))
+  const resolveName = (id: string) => recordNameById.get(id) ?? id
   const personalTabIds = personalConfig.tabs.filter((t) => t.enabled).map((t) => t.pluginId)
   const personalDockIds = personalConfig.docks.filter((d) => d.enabled).map((d) => d.pluginId)
   const personalTabItems = personalTabIds.map((id) => ({ pluginId: id, name: resolveName(id) }))

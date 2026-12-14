@@ -372,7 +372,8 @@ export function buildCustomPluginSurfaces(input: {
         out.push({ type: 'chat-tool', label })
       } else if (raw.type === 'content-addon' && !hasType('content-addon')) {
         const target = raw.target === 'blog' || raw.target === 'qa' || raw.target === 'both' ? raw.target : 'both'
-        out.push({ type: 'content-addon', target })
+        const position = raw.position === 'top' || raw.position === 'bottom' ? raw.position : undefined
+        out.push({ type: 'content-addon', target, ...(position ? { position } : {}) })
       }
     }
   } else if (Array.isArray(input.surfaceKinds) && input.surfaceKinds.length > 0) {

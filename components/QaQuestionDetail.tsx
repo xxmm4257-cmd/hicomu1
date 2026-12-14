@@ -83,6 +83,15 @@ export async function QaQuestionDetail({
         ) : null}
       </div>
 
+      <ContentAddonList
+        spaceId={community.id}
+        spaceKind={community.kind}
+        target="qa"
+        contentId={view.id}
+        title={view.title}
+        position="top"
+      />
+
       <article className={view.hiddenAt ? 'hc-qa-detail-q hc-post-hidden' : 'hc-qa-detail-q'}>
         <span className="hc-qa-chip hc-qa-chip-q" aria-hidden="true">
           问
