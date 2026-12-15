@@ -39,7 +39,8 @@ export interface ChatToolPlugin {
   label: string
   name: string
   code: string
-  libSources: string[]
+  libs?: import('@/lib/types').PluginLibId[]
+  libSources?: string[]
   embedDomains: string[]
   config: Record<string, unknown>
 }
@@ -550,6 +551,7 @@ export function ChatRoom({
                     pluginId={tool.pluginId}
                     mode="widget"
                     defaultHeight={220}
+                    libs={tool.libs}
                     libSources={tool.libSources}
                     embedDomains={tool.embedDomains}
                     instanceConfig={tool.config}

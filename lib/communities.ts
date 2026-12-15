@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { p } from './paths'
-import { readJson, withLock, writeJsonAtomic } from './store'
+import { readJson, readJsonCached, withLock, writeJsonAtomic } from './store'
 import type {
   Space,
   SpaceManifest,
@@ -51,7 +51,7 @@ export function assertValidHomeSlug(slug: string): void {
 
 /** Every space, both kinds. Pre-M1.5 records have no `kind` and are communities. */
 export async function loadSpaces(): Promise<Space[]> {
-  const data = await readJson<SpacesFile>(p.spaces(), { spaces: [] })
+  const data = await readJsonCached<SpacesFile>(p.spaces(), { spaces: [] })
   return data.spaces.map((space) => (space.kind ? space : { ...space, kind: 'community' as const }))
 }
 

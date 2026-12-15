@@ -109,6 +109,10 @@ export function Shell({
   knownCommunityIdsRef.current = knownCommunityIdsKey
   const lastRefreshKeyRef = useRef('')
   const [openDockId, setOpenDockId] = useState<string | null>(null)
+  const [dockRuntimes, setDockRuntimes] = useState<
+    Record<string, { code: string; libs: import('@/lib/types').PluginLibId[]; embedDomains: string[] }>
+  >({})
+  const [dockErrorId, setDockErrorId] = useState<string | null>(null)
   const pendingOpenDockPluginRef = useRef<string | null>(null)
   const [creatorMode, setCreatorMode] = useState(false)
   const [creatorOpen, setCreatorOpen] = useState(false)
@@ -233,6 +237,38 @@ export function Shell({
       pendingOpenDockPluginRef.current = null
     }
   }, [personalDocks])
+
+  // Lazy-load personal dock HTML runtime only when the user actually opens a dock.
+  useEffect(() => {
+    if (!openDockId) return
+    const dock = personalDocks.find((d) => d.id === openDockId)
+    if (!dock || dockRuntimes[dock.pluginId]) return
+    let cancelled = false
+    setDockErrorId(null)
+    fetch(`/api/me/personal-plugins/${encodeURIComponent(dock.pluginId)}/runtime`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { code?: string; libs?: import('@/lib/types').PluginLibId[]; embedDomains?: string[] } | null) => {
+        if (cancelled) return
+        if (data && typeof data.code === 'string') {
+          setDockRuntimes((prev) => ({
+            ...prev,
+            [dock.pluginId]: {
+              code: data.code!,
+              libs: Array.isArray(data.libs) ? data.libs : [],
+              embedDomains: Array.isArray(data.embedDomains) ? data.embedDomains : [],
+            },
+          }))
+        } else {
+          setDockErrorId(dock.pluginId)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setDockErrorId(dock.pluginId)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [openDockId, personalDocks, dockRuntimes])
 
   useEffect(() => {
     const onState = (e: Event) => {
@@ -635,18 +671,24 @@ export function Shell({
                         收起 ✕
                       </button>
                     </div>
-                    <CommunityPluginFrame
-                      html={dock.code}
-                      title={dock.label}
-                      spaceId={`personal:${user.username}`}
-                      spaceKind="personal"
-                      pluginId={dock.pluginId}
-                      mode="widget"
-                      defaultHeight={dock.defaultHeight}
-                      libSources={dock.libSources}
-                      embedDomains={dock.embedDomains}
-                      instanceConfig={dock.config}
-                    />
+                    {dockRuntimes[dock.pluginId] ? (
+                      <CommunityPluginFrame
+                        html={dockRuntimes[dock.pluginId].code}
+                        title={dock.label}
+                        spaceId={`personal:${user.username}`}
+                        spaceKind="personal"
+                        pluginId={dock.pluginId}
+                        mode="widget"
+                        defaultHeight={dock.defaultHeight}
+                        libs={dockRuntimes[dock.pluginId].libs}
+                        embedDomains={dockRuntimes[dock.pluginId].embedDomains}
+                        instanceConfig={dock.config}
+                      />
+                    ) : dockErrorId === dock.pluginId ? (
+                      <p className="hc-hint" style={{ padding: '12px' }}>挂件加载失败，请稍后重试。</p>
+                    ) : (
+                      <p className="hc-hint" style={{ padding: '12px' }}>加载挂件中…</p>
+                    )}
                   </div>
                 ) : null}
                 <button

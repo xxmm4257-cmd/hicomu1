@@ -18,7 +18,8 @@ import {
   formatThemeVarsCss,
   type PluginRenderMode,
 } from '@/lib/plugin-runtime'
-import type { Permission, SpaceKind } from '@/lib/types'
+import { PLUGIN_LIB_CATALOG, isPluginLibId } from '@/lib/community-plugin-shared'
+import type { Permission, PluginLibId, SpaceKind } from '@/lib/types'
 
 const MIRRORED_THEME_VARS = [
   '--hc-primary',
@@ -40,14 +41,24 @@ const MIRRORED_THEME_VARS = [
   '--hc-success',
 ]
 
-function readHostTheme(): { vars: Record<string, string>; colorScheme: 'light' | 'dark' } {
-  if (typeof window === 'undefined') return { vars: {}, colorScheme: 'light' }
+interface HostThemeSnapshot {
+  vars: Record<string, string>
+  colorScheme: 'light' | 'dark'
+  signature: string
+}
+
+function readHostTheme(): HostThemeSnapshot {
+  if (typeof window === 'undefined') return { vars: {}, colorScheme: 'light', signature: 'light' }
   const root = document.querySelector('.hc-app') ?? document.documentElement
   const computed = window.getComputedStyle(root)
   const vars: Record<string, string> = {}
+  let sig = ''
   for (const name of MIRRORED_THEME_VARS) {
     const val = computed.getPropertyValue(name).trim()
-    if (val) vars[name] = val
+    if (val) {
+      vars[name] = val
+      sig += `${name}:${val};`
+    }
   }
   const toneAttr = root.getAttribute('data-space-tone')
   const attr = toneAttr === 'dark' || toneAttr === 'light' ? toneAttr : root.getAttribute('data-theme')
@@ -57,7 +68,125 @@ function readHostTheme(): { vars: Record<string, string>; colorScheme: 'light' |
       : window.matchMedia('(prefers-color-scheme: dark)').matches
         ? 'dark'
         : 'light'
-  return { vars, colorScheme }
+  return { vars, colorScheme, signature: `${colorScheme}|${sig}` }
+}
+
+// Shared singleton observer so N mounted plugin frames share one MutationObserver,
+// one rAF-coalesced getComputedStyle read, and skip broadcasts when tokens are unchanged.
+const hostThemeListeners = new Set<(snapshot: HostThemeSnapshot) => void>()
+let hostThemeObserver: MutationObserver | null = null
+let hostThemeMq: MediaQueryList | null = null
+let hostThemeRaf: number | null = null
+let lastHostThemeSig = ''
+
+function scheduleHostThemeBroadcast() {
+  if (hostThemeRaf !== null) return
+  hostThemeRaf = window.requestAnimationFrame(() => {
+    hostThemeRaf = null
+    if (hostThemeListeners.size === 0) return
+    const snapshot = readHostTheme()
+    if (snapshot.signature === lastHostThemeSig) return
+    lastHostThemeSig = snapshot.signature
+    for (const listener of hostThemeListeners) {
+      listener(snapshot)
+    }
+  })
+}
+
+function subscribeHostTheme(listener: (snapshot: HostThemeSnapshot) => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  hostThemeListeners.add(listener)
+  if (hostThemeListeners.size === 1) {
+    const root = document.querySelector('.hc-app') ?? document.documentElement
+    lastHostThemeSig = readHostTheme().signature
+    hostThemeObserver = new MutationObserver(scheduleHostThemeBroadcast)
+    hostThemeObserver.observe(root, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-space-tone', 'data-space-immersed', 'style', 'class'],
+    })
+    hostThemeMq = window.matchMedia('(prefers-color-scheme: dark)')
+    hostThemeMq.addEventListener('change', scheduleHostThemeBroadcast)
+  }
+  return () => {
+    hostThemeListeners.delete(listener)
+    if (hostThemeListeners.size === 0) {
+      hostThemeObserver?.disconnect()
+      hostThemeObserver = null
+      hostThemeMq?.removeEventListener('change', scheduleHostThemeBroadcast)
+      hostThemeMq = null
+      if (hostThemeRaf !== null) {
+        window.cancelAnimationFrame(hostThemeRaf)
+        hostThemeRaf = null
+      }
+      lastHostThemeSig = ''
+    }
+  }
+}
+
+/**
+ * Fast O(1)-bounded FNV-1a fingerprint so multi-MB HTML plugins (e.g. embedded GLB worlds)
+ * never block the main thread with a multi-million character loop during render.
+ */
+function fastFingerprint(text: string, salt: string): number {
+  let h = 2166136261
+  const mix = (code: number) => {
+    h ^= code
+    h = Math.imul(h, 16777619)
+  }
+  mix(text.length)
+  for (let i = 0; i < salt.length; i++) mix(salt.charCodeAt(i))
+  const len = text.length
+  if (len <= 4096) {
+    for (let i = 0; i < len; i++) mix(text.charCodeAt(i))
+    return h >>> 0
+  }
+  // Sample 128 evenly-spaced 16-char windows + head/tail (2048+ chars total, <0.05ms).
+  const headEnd = Math.min(256, len)
+  for (let i = 0; i < headEnd; i++) mix(text.charCodeAt(i))
+  const tailStart = Math.max(headEnd, len - 256)
+  for (let i = tailStart; i < len; i++) mix(text.charCodeAt(i))
+  const span = tailStart - headEnd
+  const samples = 128
+  const step = Math.max(16, Math.floor(span / samples))
+  for (let pos = headEnd; pos < tailStart; pos += step) {
+    const end = Math.min(pos + 16, tailStart)
+    for (let i = pos; i < end; i++) mix(text.charCodeAt(i))
+  }
+  return h >>> 0
+}
+
+const clientLibSourceCache = new Map<PluginLibId, string>()
+const clientLibInflight = new Map<PluginLibId, Promise<string | null>>()
+
+async function fetchClientPluginLib(id: PluginLibId): Promise<string | null> {
+  const cached = clientLibSourceCache.get(id)
+  if (cached !== undefined) return cached
+  const inflight = clientLibInflight.get(id)
+  if (inflight) return inflight
+  const meta = PLUGIN_LIB_CATALOG[id]
+  if (!meta) return null
+  const promise = fetch(`/plugin-libs/${meta.file}`, { cache: 'force-cache' })
+    .then((res) => (res.ok ? res.text() : null))
+    .then((text) => {
+      if (text) clientLibSourceCache.set(id, text)
+      return text
+    })
+    .catch(() => null)
+    .finally(() => {
+      clientLibInflight.delete(id)
+    })
+  clientLibInflight.set(id, promise)
+  return promise
+}
+
+function getCachedClientLibs(ids: readonly PluginLibId[]): string[] | null {
+  const out: string[] = []
+  for (const id of ids) {
+    const cached = clientLibSourceCache.get(id)
+    if (cached === undefined) return null
+    out.push(cached)
+  }
+  return out
 }
 
 export interface PluginRpcLogEntry {
@@ -107,6 +236,7 @@ export default function CommunityPluginFrame({
   pluginId,
   allowApi = true,
   mode = 'page',
+  libs,
   libSources,
   embedDomains,
   instanceConfig,
@@ -129,6 +259,9 @@ export default function CommunityPluginFrame({
   pluginId?: string
   allowApi?: boolean
   mode?: PluginRenderMode
+  /** Declared local library IDs fetched once from `/plugin-libs/*` and cached in memory. */
+  libs?: PluginLibId[]
+  /** Optional pre-inlined library sources (legacy / preview fallback). */
   libSources?: string[]
   embedDomains?: string[]
   instanceConfig?: Record<string, unknown>
@@ -182,14 +315,51 @@ export default function CommunityPluginFrame({
     // Capture the first authoritative hostTheme before iframe finishes building.
     initialThemeModeRef.current = hostTheme
   }
-  const libsKey = (libSources ?? []).map((s) => s.length).join(',')
+  const requestedLibs = useMemo(
+    () => (libs ?? []).filter((id): id is PluginLibId => isPluginLibId(id)),
+    [libs],
+  )
+  const requestedLibsKey = requestedLibs.join(',')
+  const hasInlineLibs = Boolean(libSources && libSources.length > 0)
+  const [fetchedLibSources, setFetchedLibSources] = useState<string[] | null>(() => {
+    if (hasInlineLibs || requestedLibs.length === 0) return []
+    return getCachedClientLibs(requestedLibs)
+  })
+
+  useEffect(() => {
+    if (hasInlineLibs || requestedLibs.length === 0) {
+      setFetchedLibSources([])
+      return
+    }
+    const cached = getCachedClientLibs(requestedLibs)
+    if (cached) {
+      setFetchedLibSources(cached)
+      return
+    }
+    let cancelled = false
+    setFetchedLibSources(null)
+    Promise.all(requestedLibs.map((id) => fetchClientPluginLib(id))).then((loaded) => {
+      if (cancelled) return
+      setFetchedLibSources(loaded.filter((s): s is string => Boolean(s)))
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasInlineLibs, requestedLibsKey])
+
+  const effectiveLibSources = hasInlineLibs ? libSources! : fetchedLibSources
+  const libsReady = effectiveLibSources !== null
+  const libsKey = hasInlineLibs
+    ? (libSources ?? []).map((s) => s.length).join(',')
+    : requestedLibsKey
   const embedsKey = (embedDomains ?? []).join(',')
 
   const srcDoc = useMemo(() => {
-    if (!bridgeReady) return ''
+    if (!bridgeReady || !libsReady) return ''
     const initialMode = initialThemeModeRef.current
     return buildPluginSrcDoc(html, {
-      libSources,
+      libSources: effectiveLibSources,
       embedDomains,
       themeVars: initialTheme.vars,
       // IMPORTANT: In Chromium, if an iframe's document color-scheme differs from the
@@ -206,23 +376,20 @@ export default function CommunityPluginFrame({
     })
     // Intentionally exclude instanceConfig & hostTheme: live edits/theme changes push via postMessage without reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridgeReady, html, libsKey, embedsKey, initialTheme, mode])
+  }, [bridgeReady, libsReady, html, libsKey, embedsKey, initialTheme, mode])
 
   // Clear stale runtime error whenever a fresh document is built.
   useEffect(() => {
     setRuntimeError(null)
   }, [srcDoc])
 
-  // Simple content fingerprint so changing HTML/libs/embeds guarantees a clean iframe mount.
+  // Fast bounded content fingerprint so changing HTML/libs/embeds guarantees a clean iframe mount
+  // without iterating over multi-MB srcDoc strings on the main thread.
   const frameKey = useMemo(() => {
-    if (!bridgeReady) return `${mode}-ssr`
-    let h = 2166136261
-    for (let i = 0; i < srcDoc.length; i++) {
-      h ^= srcDoc.charCodeAt(i)
-      h = Math.imul(h, 16777619)
-    }
-    return `${mode}-${h >>> 0}`
-  }, [bridgeReady, mode, srcDoc])
+    if (!bridgeReady || !libsReady) return `${mode}-ssr`
+    const salt = `${libsKey}|${embedsKey}|${mode}`
+    return `${mode}-${fastFingerprint(html, salt)}`
+  }, [bridgeReady, libsReady, embedsKey, html, libsKey, mode])
 
   // Push live config changes into the running iframe without reloading it.
   useEffect(() => {
@@ -235,43 +402,35 @@ export default function CommunityPluginFrame({
     )
   }, [instanceConfig])
 
-  const pushTheme = useCallback(() => {
-    const frame = frameRef.current
-    if (!frame?.contentWindow) return
-    const { vars, colorScheme: domScheme } = readHostTheme()
-    const colorScheme = hostTheme ?? domScheme
-    const effectiveScheme =
-      mode === 'backdrop' || mode === 'widget' || mode === 'page' ? 'normal' : colorScheme
-    frame.contentWindow.postMessage(
-      {
-        __hez_plugin: PLUGIN_MESSAGE_THEME,
-        colorScheme,
-        vars,
-        css: formatThemeVarsCss(vars, effectiveScheme),
-      },
-      '*',
-    )
-  }, [hostTheme, mode])
+  const pushTheme = useCallback(
+    (snapshot?: HostThemeSnapshot) => {
+      const frame = frameRef.current
+      if (!frame?.contentWindow) return
+      const { vars, colorScheme: domScheme } = snapshot ?? readHostTheme()
+      const colorScheme = hostTheme ?? domScheme
+      const effectiveScheme =
+        mode === 'backdrop' || mode === 'widget' || mode === 'page' ? 'normal' : colorScheme
+      frame.contentWindow.postMessage(
+        {
+          __hez_plugin: PLUGIN_MESSAGE_THEME,
+          colorScheme,
+          vars,
+          css: formatThemeVarsCss(vars, effectiveScheme),
+        },
+        '*',
+      )
+    },
+    [hostTheme, mode],
+  )
 
   // Immediately push when hostTheme prop changes (e.g. Studio light/dark toggle or space tone update).
   useEffect(() => {
     pushTheme()
   }, [pushTheme])
 
-  // Keep mirrored `--hc-*` CSS vars & light/dark mode synchronized with the host shell.
+  // Keep mirrored `--hc-*` CSS vars & light/dark mode synchronized with the host shell via shared observer.
   useEffect(() => {
-    const root = document.querySelector('.hc-app') ?? document.documentElement
-    const observer = new MutationObserver(pushTheme)
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: ['data-theme', 'data-space-tone', 'data-space-immersed', 'style', 'class'],
-    })
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    mq.addEventListener('change', pushTheme)
-    return () => {
-      observer.disconnect()
-      mq.removeEventListener('change', pushTheme)
-    }
+    return subscribeHostTheme((snapshot) => pushTheme(snapshot))
   }, [pushTheme])
 
   useEffect(() => {
@@ -830,23 +989,25 @@ export default function CommunityPluginFrame({
           </button>
         </div>
       ) : null}
-      <iframe
-        key={frameKey}
-        ref={frameRef}
-        className={className}
-        style={iframeStyle}
-        title={title}
-        srcDoc={bridgeReady ? srcDoc : undefined}
-        onLoad={pushTheme}
-        // Opaque origin: never add `allow-same-origin`.
-        sandbox={
-          canExternalNav
-            ? 'allow-scripts allow-pointer-lock allow-popups allow-popups-to-escape-sandbox'
-            : 'allow-scripts allow-pointer-lock'
-        }
-        allowFullScreen
-        referrerPolicy="no-referrer"
-      />
+      {(bridgeReady && libsReady) || (mode !== 'backdrop' && mode !== 'skin') ? (
+        <iframe
+          key={frameKey}
+          ref={frameRef}
+          className={className}
+          style={iframeStyle}
+          title={title}
+          srcDoc={bridgeReady && libsReady ? srcDoc : undefined}
+          onLoad={() => pushTheme()}
+          // Opaque origin: never add `allow-same-origin`.
+          sandbox={
+            canExternalNav
+              ? 'allow-scripts allow-pointer-lock allow-popups allow-popups-to-escape-sandbox'
+              : 'allow-scripts allow-pointer-lock'
+          }
+          allowFullScreen
+          referrerPolicy="no-referrer"
+        />
+      ) : null}
       {pendingGate && typeof document !== 'undefined'
         ? createPortal(
             <div

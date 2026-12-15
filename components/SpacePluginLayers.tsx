@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 import { sanitizeSpaceSkin } from '@/lib/portal-config'
 import { inferGradientTone, resolveSpaceVisual } from '@/lib/skin-tone'
 import type {
+  PluginLibId,
   SpaceBackdropConfig,
   SpaceKind,
   SpaceOverlayConfig,
@@ -27,7 +28,8 @@ export interface SerializedPluginRuntime {
   pluginId: string
   name: string
   code: string
-  libSources: string[]
+  libs?: PluginLibId[]
+  libSources?: string[]
   embedDomains: string[]
 }
 
@@ -211,7 +213,6 @@ export function SpacePluginLayers({
 
   const safeParam = urlSafe
   const bypassed = safeParam || cleanView || yielded
-  const themeReady = userTheme !== null
 
   const toggleCleanView = () => {
     setCleanView((prev) => {
@@ -251,7 +252,7 @@ export function SpacePluginLayers({
 
   useEffect(() => {
     setRuntimeSkinPatch(null)
-  }, [skin?.pluginId, backdrop?.pluginId])
+  }, [spaceId, skin?.pluginId, backdrop?.pluginId])
 
   const handleSkinChange = useCallback((raw: Record<string, unknown> | null) => {
     if (!raw) {
@@ -337,9 +338,28 @@ export function SpacePluginLayers({
 
   // Synchronize global shell immersion attributes & skin CSS variables onto `.hc-app` before paint.
   useIsomorphicLayoutEffect(() => {
-    if (yielded || !themeReady || (!isLiveOverride && !hasAnyCustomLayer)) return
+    if (yielded || (!isLiveOverride && !hasAnyCustomLayer)) return
     const appEl = document.querySelector('.hc-app') as HTMLElement | null
     if (!appEl) return
+
+    const syncTheme: 'light' | 'dark' =
+      previewUserTheme ?? userTheme ?? (appEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light')
+    const syncVisual = bypassed
+      ? { tone: null, baseBgColor: null, bgGradient: null, bgImage: null, dimForDark: false }
+      : resolveSpaceVisual({
+          skin: effectiveSkin,
+          hasBackdrop: Boolean(!bypassed && backdrop?.enabled && runtimes[backdrop.pluginId]),
+          spaceKind,
+          userTheme: syncTheme,
+        })
+    const syncImmersed = Boolean(
+      !bypassed &&
+        (Boolean(backdrop?.enabled && runtimes[backdrop.pluginId]) ||
+          syncVisual.bgImage ||
+          syncVisual.bgGradient ||
+          syncVisual.baseBgColor),
+    )
+    const syncTone = syncVisual.tone
 
     const prevRadius = appEl.style.getPropertyValue('--hc-radius')
     const prevFont = appEl.style.fontFamily
@@ -354,10 +374,10 @@ export function SpacePluginLayers({
     if (previewUserTheme) appEl.setAttribute('data-space-previewing', 'true')
     else appEl.removeAttribute('data-space-previewing')
 
-    if (isImmersed) appEl.setAttribute('data-space-immersed', 'true')
+    if (syncImmersed) appEl.setAttribute('data-space-immersed', 'true')
     else appEl.removeAttribute('data-space-immersed')
 
-    if (effectiveTone) appEl.setAttribute('data-space-tone', effectiveTone)
+    if (syncTone) appEl.setAttribute('data-space-tone', syncTone)
     else appEl.removeAttribute('data-space-tone')
 
     if (!bypassed && effectiveSkin) {
@@ -373,7 +393,7 @@ export function SpacePluginLayers({
       }
       if (typeof effectiveSkin.surfaceOpacity === 'number' && effectiveSkin.surfaceOpacity < 1) {
         appEl.style.setProperty('--hc-skin-surface-pct', `${Math.round(effectiveSkin.surfaceOpacity * 100)}%`)
-      } else if (isImmersed) {
+      } else if (syncImmersed) {
         appEl.style.setProperty('--hc-skin-surface-pct', '82%')
       } else {
         appEl.style.removeProperty('--hc-skin-surface-pct')
@@ -388,7 +408,7 @@ export function SpacePluginLayers({
       else appEl.removeAttribute('data-space-hero')
       if (effectiveSkin.primary) setToken('--hc-primary', effectiveSkin.primary)
       const varsMap =
-        effectiveTone === 'dark' && effectiveSkin.customVarsDark
+        syncTone === 'dark' && effectiveSkin.customVarsDark
           ? effectiveSkin.customVarsDark
           : effectiveSkin.customVars
       if (varsMap) {
@@ -401,7 +421,7 @@ export function SpacePluginLayers({
       appEl.removeAttribute('data-space-glass')
       appEl.removeAttribute('data-space-chrome')
       appEl.removeAttribute('data-space-hero')
-      if (isImmersed) appEl.style.setProperty('--hc-skin-surface-pct', '82%')
+      if (syncImmersed) appEl.style.setProperty('--hc-skin-surface-pct', '82%')
       else appEl.style.removeProperty('--hc-skin-surface-pct')
     }
 
@@ -428,7 +448,7 @@ export function SpacePluginLayers({
       else appEl.style.removeProperty('--hc-radius')
       appEl.style.fontFamily = prevFont
     }
-  }, [bypassed, effectiveSkin, effectiveTone, hasAnyCustomLayer, isImmersed, isLiveOverride, layerOwnerId, previewUserTheme, themeReady, yielded])
+  }, [backdrop, bypassed, effectiveSkin, hasAnyCustomLayer, isLiveOverride, layerOwnerId, previewUserTheme, runtimes, spaceKind, userTheme, yielded])
 
   const globalSkinStyle = useMemo(() => {
     if (!isImmersed) return undefined
@@ -457,16 +477,19 @@ export function SpacePluginLayers({
             ) : null}
             {activeBackdrop ? (
               <div
+                key={`backdrop:${spaceId}:${activeBackdrop.pluginId}`}
                 className={`hc-global-backdrop${backdrop?.interactive ? ' hc-global-backdrop-interactive' : ''}`}
                 aria-hidden={!backdrop?.interactive}
               >
                 <CommunityPluginFrame
+                  key={`${spaceId}:${activeBackdrop.pluginId}`}
                   html={activeBackdrop.code}
                   title={activeBackdrop.name}
                   spaceId={spaceId}
                   spaceKind={spaceKind}
                   pluginId={activeBackdrop.pluginId}
                   mode="backdrop"
+                  libs={activeBackdrop.libs}
                   libSources={activeBackdrop.libSources}
                   embedDomains={activeBackdrop.embedDomains}
                   instanceConfig={backdrop?.config}
@@ -477,6 +500,7 @@ export function SpacePluginLayers({
             ) : null}
             {activeSkinPlugin ? (
               <div
+                key={`skin:${spaceId}:${activeSkinPlugin.pluginId}`}
                 style={{
                   position: 'fixed',
                   width: 0,
@@ -488,12 +512,14 @@ export function SpacePluginLayers({
                 aria-hidden="true"
               >
                 <CommunityPluginFrame
+                  key={`${spaceId}:${activeSkinPlugin.pluginId}`}
                   html={activeSkinPlugin.code}
                   title={activeSkinPlugin.name}
                   spaceId={spaceId}
                   spaceKind={spaceKind}
                   pluginId={activeSkinPlugin.pluginId}
                   mode="skin"
+                  libs={activeSkinPlugin.libs}
                   libSources={activeSkinPlugin.libSources}
                   embedDomains={activeSkinPlugin.embedDomains}
                   instanceConfig={skin as unknown as Record<string, unknown>}
@@ -593,6 +619,7 @@ export function SpacePluginLayers({
                   spaceKind={spaceKind}
                   pluginId={rt.pluginId}
                   mode="overlay"
+                  libs={rt.libs}
                   libSources={rt.libSources}
                   embedDomains={rt.embedDomains}
                   instanceConfig={overlay.config}

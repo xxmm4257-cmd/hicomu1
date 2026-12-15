@@ -56,7 +56,8 @@ export default async function ChatPage({ params }: { params: Promise<{ slug: str
       label: surface && surface.type === 'chat-tool' ? surface.label : plugin.name,
       name: plugin.name,
       code: rt.code,
-      libSources: rt.libSources,
+      libs: rt.plugin.libs ?? [],
+      libSources: [],
       embedDomains: plugin.embedDomains ?? [],
       config: rt.install.config,
     })

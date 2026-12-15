@@ -1,6 +1,6 @@
 import { DEFAULT_THEME, getSpaceById } from '../communities'
 import { p } from '../paths'
-import { readJson, withLock, writeJsonAtomic } from '../store'
+import { readJsonCached, withLock, writeJsonAtomic } from '../store'
 import { appendCommunityAudit } from '../audit'
 import {
   getCommunityPluginCode,
@@ -12,10 +12,10 @@ import {
 } from '../community-plugins'
 import { loadPluginLibSources } from '../plugin-libs'
 import { officialPlugins } from './registry'
-import type { CommunityPluginRecord, Space, SpaceManifest, PluginInstall, PluginManifest } from '../types'
+import type { CommunityPluginRecord, PluginLibId, Space, SpaceManifest, PluginInstall, PluginManifest } from '../types'
 
 export async function loadCommunityManifest(spaceId: string): Promise<SpaceManifest> {
-  return readJson<SpaceManifest>(p.spaceManifest(spaceId), {
+  return readJsonCached<SpaceManifest>(p.spaceManifest(spaceId), {
     plugins: [],
     layout: [],
     visibility: 'private',
@@ -158,16 +158,18 @@ export interface LoadedPluginRuntime {
   libSources: string[]
 }
 
-/** Load the exact sandboxed HTML and local library bundles an installed custom plugin pinned. */
+/** Load the exact sandboxed HTML and optional local library bundles an installed custom plugin pinned. */
 export async function loadCommunityPluginRuntime(
   spaceId: string,
   pluginId: string,
+  options: { includeLibSources?: boolean } = {},
 ): Promise<LoadedPluginRuntime | null> {
   const found = await getInstalledPlugin(spaceId, pluginId, { enabledOnly: true })
   if (!found || found.plugin.kind !== 'community') return null
   const code = await getCommunityPluginCode(found.plugin.id, found.plugin.version)
   if (!code) return null
-  const libSources = await loadPluginLibSources(found.plugin.libs)
+  const libSources =
+    options.includeLibSources === false ? [] : await loadPluginLibSources(found.plugin.libs)
   return { ...found, code, libSources }
 }
 
@@ -178,17 +180,19 @@ export async function loadSerializedPluginRuntime(
   pluginId: string
   name: string
   code: string
+  libs: PluginLibId[]
   libSources: string[]
   embedDomains: string[]
 } | null> {
   if (officialPlugins[pluginId]) return null
-  const rt = await loadCommunityPluginRuntime(spaceId, pluginId)
+  const rt = await loadCommunityPluginRuntime(spaceId, pluginId, { includeLibSources: false })
   if (!rt) return null
   return {
     pluginId: rt.plugin.id,
     name: rt.plugin.name,
     code: rt.code,
-    libSources: rt.libSources,
+    libs: rt.plugin.libs ?? [],
+    libSources: [],
     embedDomains: rt.plugin.embedDomains ?? [],
   }
 }
@@ -197,13 +201,14 @@ export async function loadSerializedPluginRuntime(
 export async function loadSpacePluginRuntimes(
   spaceId: string,
   pluginIds: Iterable<string>,
+  options: { includeLibSources?: boolean } = { includeLibSources: false },
 ): Promise<Map<string, LoadedPluginRuntime>> {
   const out = new Map<string, LoadedPluginRuntime>()
   const unique = [...new Set(pluginIds)]
   await Promise.all(
     unique.map(async (pluginId) => {
       if (officialPlugins[pluginId]) return
-      const rt = await loadCommunityPluginRuntime(spaceId, pluginId)
+      const rt = await loadCommunityPluginRuntime(spaceId, pluginId, options)
       if (rt) out.set(pluginId, rt)
     }),
   )

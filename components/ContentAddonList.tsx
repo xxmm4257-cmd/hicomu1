@@ -1,4 +1,4 @@
-import { getEnabledPlugins, loadSpacePluginRuntimes } from '@/lib/plugins/host'
+import { getEnabledPlugins, loadCommunityManifest, loadSpacePluginRuntimes } from '@/lib/plugins/host'
 import CommunityPluginFrame from './CommunityPluginFrame'
 import type { SpaceKind } from '@/lib/types'
 
@@ -21,43 +21,38 @@ export async function ContentAddonList({
   title?: string
   position?: 'top' | 'bottom'
 }) {
-  const plugins = await getEnabledPlugins(spaceId)
-  const matching = plugins.filter((plugin) =>
-    plugin.surfaces.some(
-      (s) =>
-        s.type === 'content-addon' &&
-        (s.target === undefined || s.target === 'both' || s.target === target),
-    ),
-  )
-  if (matching.length === 0) return null
+  const [plugins, manifest] = await Promise.all([
+    getEnabledPlugins(spaceId),
+    loadCommunityManifest(spaceId),
+  ])
+  const installById = new Map(manifest.plugins.map((item) => [item.id, item] as const))
 
-  const runtimes = await loadSpacePluginRuntimes(
-    spaceId,
-    matching.map((p) => p.id),
-  )
-  if (runtimes.size === 0) return null
-
-  const positioned = matching.filter((plugin) => {
-    const rt = runtimes.get(plugin.id)
-    if (!rt) return false
+  const positioned = plugins.filter((plugin) => {
     const surface = plugin.surfaces.find(
       (s) =>
         s.type === 'content-addon' &&
         (s.target === undefined || s.target === 'both' || s.target === target),
     )
+    if (!surface) return false
     const schemaDefault = (
       plugin.configSchema as { properties?: Record<string, { default?: unknown }> } | undefined
     )?.properties?.position?.default
-    const cfgPos = rt.install.config?.position ?? schemaDefault
+    const cfgPos = installById.get(plugin.id)?.config?.position ?? schemaDefault
     const effectivePos =
       cfgPos === 'top' || cfgPos === 'bottom'
         ? cfgPos
-        : surface && surface.type === 'content-addon' && surface.position === 'top'
+        : surface.type === 'content-addon' && surface.position === 'top'
           ? 'top'
           : 'bottom'
     return effectivePos === position
   })
   if (positioned.length === 0) return null
+
+  const runtimes = await loadSpacePluginRuntimes(
+    spaceId,
+    positioned.map((p) => p.id),
+  )
+  if (runtimes.size === 0) return null
 
   return (
     <div className="hc-content-addons" aria-label="内容扩展">
@@ -74,7 +69,7 @@ export async function ContentAddonList({
               pluginId={plugin.id}
               mode="widget"
               defaultHeight={180}
-              libSources={rt.libSources}
+              libs={plugin.libs}
               embedDomains={plugin.embedDomains}
               instanceConfig={{
                 ...rt.install.config,

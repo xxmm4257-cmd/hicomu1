@@ -988,6 +988,7 @@ export async function applySpaceAgentPlan(
       pluginId: string
       name: string
       code: string
+      libs?: import('./types').PluginLibId[]
       libSources: string[]
       embedDomains: string[]
     }
@@ -1439,14 +1440,22 @@ export async function applySpaceAgentPlan(
   const runtimeMap = await loadSpacePluginRuntimes(ctx.space.id, touchedPluginIds)
   const runtimes: Record<
     string,
-    { pluginId: string; name: string; code: string; libSources: string[]; embedDomains: string[] }
+    {
+      pluginId: string
+      name: string
+      code: string
+      libs?: import('./types').PluginLibId[]
+      libSources: string[]
+      embedDomains: string[]
+    }
   > = {}
   for (const [id, rt] of runtimeMap) {
     runtimes[id] = {
       pluginId: rt.plugin.id,
       name: rt.plugin.name,
       code: rt.code,
-      libSources: rt.libSources,
+      libs: rt.plugin.libs ?? [],
+      libSources: [],
       embedDomains: rt.plugin.embedDomains ?? [],
     }
   }

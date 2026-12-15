@@ -430,6 +430,7 @@ export function PortalModuleView({
           mode="widget"
           defaultHeight={defaultHeight}
           fixedHeight={fixedHeight}
+          libs={rt.libs}
           libSources={rt.libSources}
           embedDomains={rt.embedDomains}
           permissions={module.plugin.permissions}

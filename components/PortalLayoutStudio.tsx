@@ -610,6 +610,7 @@ export function PortalLayoutStudio({
           pluginId: patch.pluginId,
           name: existing?.name ?? pluginMeta?.name ?? patch.pluginId,
           code: patch.code,
+          libs: existing?.libs ?? pluginMeta?.libs ?? [],
           libSources: existing?.libSources ?? [],
           embedDomains: patch.embedDomains,
         },

@@ -1836,7 +1836,6 @@
   z-index: 0;
   pointer-events: none;
   contain: strict;
-  will-change: opacity;
   animation: hc-immerse-in 260ms ease-out both;
 }
 .hc-global-skin-dimmed {
@@ -1850,7 +1849,6 @@
   pointer-events: none;
   overflow: hidden;
   contain: strict;
-  will-change: opacity;
   animation: hc-immerse-in 320ms ease-out both;
 }
 .hc-global-backdrop-interactive {
@@ -1924,8 +1922,18 @@
 .hc-app[data-space-glass="true"] .hc-pinned,
 .hc-app[data-space-glass="true"] .hc-portal-card,
 .hc-app[data-space-glass="true"] .hc-qa-shelf-row {
-  backdrop-filter: blur(var(--hc-skin-blur, 10px));
-  -webkit-backdrop-filter: blur(var(--hc-skin-blur, 10px));
+  backdrop-filter: blur(min(var(--hc-skin-blur, 10px), 12px));
+  -webkit-backdrop-filter: blur(min(var(--hc-skin-blur, 10px), 12px));
+}
+@media (max-width: 720px) {
+  .hc-app[data-space-glass="true"] .hc-card,
+  .hc-app[data-space-glass="true"] .hc-module,
+  .hc-app[data-space-glass="true"] .hc-pinned,
+  .hc-app[data-space-glass="true"] .hc-portal-card,
+  .hc-app[data-space-glass="true"] .hc-qa-shelf-row {
+    backdrop-filter: blur(min(var(--hc-skin-blur, 8px), 8px));
+    -webkit-backdrop-filter: blur(min(var(--hc-skin-blur, 8px), 8px));
+  }
 }
 
 /* Hero landing style when skin sets heroMode: true */

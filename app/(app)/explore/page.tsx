@@ -92,7 +92,7 @@ export default async function ExplorePage() {
       pluginId: rt.plugin.id,
       name: rt.plugin.name,
       code: rt.code,
-      libSources: rt.libSources,
+      libs: rt.plugin.libs ?? [],
       embedDomains: rt.plugin.embedDomains ?? [],
     }
   }

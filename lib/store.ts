@@ -1,6 +1,8 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
+const jsonCache = new Map<string, { mtimeMs: number; size: number; ino: number; data: unknown }>()
+
 export async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
     return JSON.parse(await fs.readFile(file, 'utf8')) as T
@@ -10,11 +12,35 @@ export async function readJson<T>(file: string, fallback: T): Promise<T> {
   }
 }
 
+/**
+ * Stat-validated in-memory JSON cache (mtimeMs + size + inode).
+ * Always returns a structuredClone so callers can safely mutate without poisoning the cache.
+ */
+export async function readJsonCached<T>(file: string, fallback: T): Promise<T> {
+  try {
+    const stat = await fs.stat(file)
+    const hit = jsonCache.get(file)
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size && hit.ino === stat.ino) {
+      return structuredClone(hit.data) as T
+    }
+    const data = JSON.parse(await fs.readFile(file, 'utf8')) as T
+    jsonCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, data })
+    return structuredClone(data)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      jsonCache.delete(file)
+      return fallback
+    }
+    throw err
+  }
+}
+
 export async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await fs.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8')
   await fs.rename(tmp, file)
+  jsonCache.delete(file)
 }
 
 export async function appendJsonl(file: string, value: unknown): Promise<void> {

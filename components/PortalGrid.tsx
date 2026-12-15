@@ -71,7 +71,7 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
         const paddingTop = Number.parseFloat(css.paddingTop) || 0
         const paddingBottom = Number.parseFloat(css.paddingBottom) || 0
 
-        // Reset inline vertical shifts so offsetTop reflects true un-compacted CSS Grid coordinates.
+        // Phase 1: reset inline shifts so offsetTop reflects true un-compacted CSS Grid coordinates.
         for (const cell of cells) if (cell.style.top) cell.style.top = ''
         if (grid.style.marginBottom) grid.style.marginBottom = ''
 
@@ -82,15 +82,34 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
         }
 
         const ordered = [...currentPlacements].sort((a, b) => a.y - b.y || a.x - b.x)
-        const skyline = new Array<number>(cols).fill(paddingTop)
-        const prevRowEnd = new Array<number>(cols).fill(0)
-        let maxCompactedBottom = paddingTop
 
+        // Phase 2: batch all DOM layout reads together to trigger at most one reflow.
+        const gridHeight = grid.offsetHeight
+        const measured: Array<{
+          placement: PortalPlacement
+          cell: HTMLElement
+          naturalTop: number
+          height: number
+        }> = []
         for (const p of ordered) {
           const cell = byModule.get(p.moduleId)
           if (!cell) continue
-          const naturalTop = cell.offsetTop
-          const height = cell.offsetHeight
+          measured.push({
+            placement: p,
+            cell,
+            naturalTop: cell.offsetTop,
+            height: cell.offsetHeight,
+          })
+        }
+
+        // Phase 3: compute shifts in memory, then batch all style writes.
+        const skyline = new Array<number>(cols).fill(paddingTop)
+        const prevRowEnd = new Array<number>(cols).fill(0)
+        let maxCompactedBottom = paddingTop
+        const pendingTops: Array<[HTMLElement, string]> = []
+
+        for (const item of measured) {
+          const { placement: p, cell, naturalTop, height } = item
           const endCol = Math.min(cols, p.x + p.w)
           let colBottom = paddingTop
           let maxPrevY = 0
@@ -101,9 +120,10 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
           const emptyRows = Math.max(0, p.y - maxPrevY)
           const targetTop = colBottom + emptyRows * (32 + rowGap)
           const shift = Math.min(0, targetTop - naturalTop)
-          const nextTop = shift < -0.5 ? `${Math.round(shift)}px` : ''
-          if (cell.style.top !== nextTop) cell.style.top = nextTop
-          const actualTop = naturalTop + (shift < -0.5 ? Math.round(shift) : 0)
+          const roundedShift = shift < -0.5 ? Math.round(shift) : 0
+          const nextTop = roundedShift < 0 ? `${roundedShift}px` : ''
+          pendingTops.push([cell, nextTop])
+          const actualTop = naturalTop + roundedShift
           const actualBottom = actualTop + height
           if (actualBottom > maxCompactedBottom) maxCompactedBottom = actualBottom
           for (let c = Math.max(0, p.x); c < endCol; c++) {
@@ -112,8 +132,12 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
           }
         }
 
-        const trailing = Math.max(0, Math.round(grid.offsetHeight - maxCompactedBottom - paddingBottom))
+        const trailing = Math.max(0, Math.round(gridHeight - maxCompactedBottom - paddingBottom))
         const nextMargin = trailing > 1 ? `-${trailing}px` : ''
+
+        for (const [cell, nextTop] of pendingTops) {
+          if (cell.style.top !== nextTop) cell.style.top = nextTop
+        }
         if (grid.style.marginBottom !== nextMargin) grid.style.marginBottom = nextMargin
       } finally {
         running = false

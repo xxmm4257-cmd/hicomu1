@@ -43,9 +43,6 @@ export interface ResolvedPersonalDock {
   pluginId: string
   name: string
   label: string
-  code: string
-  libSources: string[]
-  embedDomains: string[]
   defaultHeight: number
   config: Record<string, unknown>
 }
@@ -109,27 +106,19 @@ export async function savePersonalPlugins(
   return clean
 }
 
-/**
- * Resolves a plugin manifest + version usable in `username`'s personal shell:
- *   - Any site-approved public plugin (serves the site-approved version)
- *   - Any plugin authored by `username` or belonging to `username`'s home
- */
-export async function resolvePersonalPluginRuntime(
+async function resolvePersonalPluginManifest(
   username: string,
   pluginId: string,
-): Promise<{
-  manifest: PluginManifest
-  code: string
-  libSources: string[]
-} | null> {
+  homeSpaceId?: string,
+): Promise<{ manifest: PluginManifest; version: string } | null> {
   if (!isCommunityPluginId(pluginId)) return null
   const record = await getCommunityPluginRecord(pluginId)
   if (!record || record.delistedAt) return null
 
   const tier = effectivePublishTier(record)
-  const home = await ensureHomeForUser(username, username)
+  const resolvedHomeId = homeSpaceId ?? (await ensureHomeForUser(username, username)).id
   const isPersonalOrigin =
-    record.authorUsername === username || record.originSpaceId === home.id
+    record.authorUsername === username || record.originSpaceId === resolvedHomeId
 
   let ver = null
   if (isPersonalOrigin) {
@@ -139,11 +128,36 @@ export async function resolvePersonalPluginRuntime(
   }
   if (!ver) return null
 
-  const code = await getCommunityPluginCode(record.id, ver.version)
-  if (!code) return null
-  const libSources = await loadPluginLibSources(record.manifest.libs)
   return {
     manifest: { ...record.manifest, version: ver.version },
+    version: ver.version,
+  }
+}
+
+/**
+ * Resolves a plugin manifest + version usable in `username`'s personal shell:
+ *   - Any site-approved public plugin (serves the site-approved version)
+ *   - Any plugin authored by `username` or belonging to `username`'s home
+ */
+export async function resolvePersonalPluginRuntime(
+  username: string,
+  pluginId: string,
+  homeSpaceId?: string,
+  options: { includeLibSources?: boolean } = {},
+): Promise<{
+  manifest: PluginManifest
+  code: string
+  libSources: string[]
+} | null> {
+  const resolved = await resolvePersonalPluginManifest(username, pluginId, homeSpaceId)
+  if (!resolved) return null
+
+  const code = await getCommunityPluginCode(pluginId, resolved.version)
+  if (!code) return null
+  const libSources =
+    options.includeLibSources === false ? [] : await loadPluginLibSources(resolved.manifest.libs)
+  return {
+    manifest: resolved.manifest,
     code,
     libSources,
   }
@@ -165,53 +179,64 @@ export async function loadResolvedPersonalShell(username: string): Promise<{
   if (cfg.backdrop?.enabled && cfg.backdrop.pluginId) extraIds.add(cfg.backdrop.pluginId)
   if (cfg.skin?.pluginId) extraIds.add(cfg.skin.pluginId)
 
+  const enabledTabs = cfg.tabs.filter((t) => t.enabled)
+  const enabledDocks = cfg.docks.filter((d) => d.enabled)
+  if (extraIds.size === 0 && enabledTabs.length === 0 && enabledDocks.length === 0) {
+    return {
+      tabs,
+      docks,
+      skin: cfg.skin ?? null,
+      backdrop: cfg.backdrop ?? null,
+      runtimes,
+    }
+  }
+
+  const home = await ensureHomeForUser(username, username)
+
   await Promise.all([
     ...Array.from(extraIds).map(async (pid) => {
-      const rt = await resolvePersonalPluginRuntime(username, pid)
+      const rt = await resolvePersonalPluginRuntime(username, pid, home.id, {
+        includeLibSources: false,
+      })
       if (!rt) return
       runtimes[pid] = {
         pluginId: pid,
         name: rt.manifest.name,
         code: rt.code,
-        libSources: rt.libSources,
+        libs: rt.manifest.libs ?? [],
         embedDomains: rt.manifest.embedDomains ?? [],
       }
     }),
-    ...cfg.tabs
-      .filter((t) => t.enabled)
-      .map(async (t) => {
-        const rt = await resolvePersonalPluginRuntime(username, t.pluginId)
-        if (!rt) return
-        tabs.push({
-          id: t.id,
-          pluginId: t.pluginId,
-          label: t.label.trim().slice(0, 16) || rt.manifest.name.slice(0, 16),
-          href: `/me/p/${t.pluginId}`,
-        })
-      }),
-    ...cfg.docks
-      .filter((d) => d.enabled)
-      .map(async (d) => {
-        const rt = await resolvePersonalPluginRuntime(username, d.pluginId)
-        if (!rt) return
-        const dockSurface = rt.manifest.surfaces.find((s) => s.type === 'shell-dock')
-        const defaultHeight =
-          d.defaultHeight ??
-          (dockSurface && dockSurface.type === 'shell-dock' && dockSurface.defaultHeight
-            ? dockSurface.defaultHeight
-            : 220)
-        docks.push({
-          id: d.id,
-          pluginId: d.pluginId,
-          name: rt.manifest.name,
-          label: d.label?.trim() || rt.manifest.name.slice(0, 16),
-          code: rt.code,
-          libSources: rt.libSources,
-          embedDomains: rt.manifest.embedDomains ?? [],
-          defaultHeight,
-          config: d.config ?? {},
-        })
-      }),
+    // Personal tabs only need manifest metadata (name/href), never full HTML code or library sources.
+    ...enabledTabs.map(async (t) => {
+      const resolved = await resolvePersonalPluginManifest(username, t.pluginId, home.id)
+      if (!resolved) return
+      tabs.push({
+        id: t.id,
+        pluginId: t.pluginId,
+        label: t.label.trim().slice(0, 16) || resolved.manifest.name.slice(0, 16),
+        href: `/me/p/${t.pluginId}`,
+      })
+    }),
+    // Personal docks are closed by default; fetch full HTML runtime on demand when opened.
+    ...enabledDocks.map(async (d) => {
+      const resolved = await resolvePersonalPluginManifest(username, d.pluginId, home.id)
+      if (!resolved) return
+      const dockSurface = resolved.manifest.surfaces.find((s) => s.type === 'shell-dock')
+      const defaultHeight =
+        d.defaultHeight ??
+        (dockSurface && dockSurface.type === 'shell-dock' && dockSurface.defaultHeight
+          ? dockSurface.defaultHeight
+          : 220)
+      docks.push({
+        id: d.id,
+        pluginId: d.pluginId,
+        name: resolved.manifest.name,
+        label: d.label?.trim() || resolved.manifest.name.slice(0, 16),
+        defaultHeight,
+        config: d.config ?? {},
+      })
+    }),
   ])
 
   return {
