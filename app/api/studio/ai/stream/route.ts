@@ -249,7 +249,7 @@ export async function POST(request: Request) {
         } else if (msg === 'wrong_space') {
           send('error', { message: '目标插件属于其他空间，请重试让 AI 在当前空间生成定制版本' })
         } else if (msg === 'code_too_large') {
-          send('error', { message: '生成的代码超出 2MB 限制，请让 AI 精简代码后重试' })
+          send('error', { message: '生成的代码超出 5MB 限制，请让 AI 精简代码后重试' })
         } else if (msg === 'forbidden') {
           send('error', { message: '没有当前空间的编辑权限' })
         } else {
