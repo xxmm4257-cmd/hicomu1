@@ -211,7 +211,7 @@ export async function PATCH(
     if (code === 'version_pending') return apiError(code, '已有版本正在审核中，请先等待审核或取消勾选提交公共库', 409)
     if (code === 'too_many_versions') return apiError(code, '版本数量已达上限', 409)
     if (code === 'empty_code') return apiError(code, 'HTML 代码不能为空', 400)
-    if (code === 'code_too_large') return apiError(code, '代码不能超过 1MB', 413)
+    if (code === 'code_too_large') return apiError(code, '代码不能超过 2MB', 413)
     if (code === 'invalid_version') return apiError(code, '版本号格式应为 1.0.0 这样的三段数字', 400)
     if (code === 'invalid_name') return apiError(code, '插件名称不能为空且不能太长', 400)
     if (code === 'invalid_description') return apiError(code, '插件简介不能为空且不能太长', 400)

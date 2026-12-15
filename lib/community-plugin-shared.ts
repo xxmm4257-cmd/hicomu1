@@ -17,8 +17,8 @@ import type {
 
 export const COMMUNITY_PLUGIN_ID_RE = /^cp-[a-f0-9]{12}$/
 export const COMMUNITY_PLUGIN_VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/
-/** One submitted HTML document (1 MB supports rich games & custom shaders). */
-export const COMMUNITY_PLUGIN_CODE_MAX = 1024 * 1024
+/** One submitted HTML document (2 MB supports rich 3D worlds, games & custom shaders). */
+export const COMMUNITY_PLUGIN_CODE_MAX = 2 * 1024 * 1024
 /** Declared storage ceiling for a community plugin inside one space. */
 export const COMMUNITY_PLUGIN_STORAGE_BYTES = 5 * 1024 * 1024
 

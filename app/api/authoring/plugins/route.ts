@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     if (code === 'wrong_space') return apiError(code, '插件不属于这个空间', 400)
     if (code === 'version_exists') return apiError(code, '版本号已存在', 409)
     if (code === 'empty_code') return apiError(code, '代码不能为空', 400)
-    if (code === 'code_too_large') return apiError(code, '代码超出 1MB 限制', 413)
+    if (code === 'code_too_large') return apiError(code, '代码超出 2MB 限制', 413)
     if (code.startsWith('invalid_')) return apiError(code, '参数格式不对', 400)
     return apiError('internal_error', '保存失败', 500)
   }

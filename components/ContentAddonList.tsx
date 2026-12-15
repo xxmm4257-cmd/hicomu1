@@ -45,7 +45,10 @@ export async function ContentAddonList({
         s.type === 'content-addon' &&
         (s.target === undefined || s.target === 'both' || s.target === target),
     )
-    const cfgPos = rt.install.config?.position
+    const schemaDefault = (
+      plugin.configSchema as { properties?: Record<string, { default?: unknown }> } | undefined
+    )?.properties?.position?.default
+    const cfgPos = rt.install.config?.position ?? schemaDefault
     const effectivePos =
       cfgPos === 'top' || cfgPos === 'bottom'
         ? cfgPos
