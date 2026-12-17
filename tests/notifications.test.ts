@@ -6,7 +6,9 @@ import { createUser, findUser } from '../lib/users'
 import { addMember, createCommunity } from '../lib/communities'
 import { signSession } from '../lib/auth'
 import { installPlugin } from '../lib/plugins/host'
-import { createBlogPost } from '../lib/blog'
+import { createBlogComment, createBlogPost } from '../lib/blog'
+import { setLiked } from '../lib/blog-social'
+import { listNotifications } from '../lib/notifications'
 import { getPlugin } from '../lib/plugins/registry'
 import { listInbox } from '../lib/inbox'
 import { POST as likeRoute } from '../app/api/communities/[id]/blog/likes/route'
@@ -143,5 +145,53 @@ describe('blog notifications & inbox notification center', () => {
     inbox = await listInbox('alice')
     notifConv = inbox.find((c) => c.kind === 'notifications')
     expect(notifConv?.unread).toBe(0)
+  })
+
+  it('backfills historical blog comments and likes once as read items', async () => {
+    const bob = (await findUser('bob'))!
+    const oldComment = await createBlogComment({
+      community,
+      plugin: getPlugin('blog'),
+      author: bob,
+      post: {
+        id: postId,
+        spaceId: community.id,
+        pluginId: 'blog',
+        authorUsername: 'alice',
+        anonymous: false,
+        visibility: 'members',
+        body: 'Body text',
+        media: [],
+        createdAt: Date.now() - 10_000,
+        editedAt: null,
+        hiddenAt: null,
+        title: 'Hello Blog',
+      },
+      viewer: bob,
+      membership: null,
+      body: '历史评论内容',
+    })
+    await setLiked({
+      spaceId: community.id,
+      postId,
+      username: 'bob',
+      liked: true,
+    })
+
+    const list = await listNotifications('alice')
+    expect(list).toHaveLength(2)
+    expect(list.every((n) => n.readAt !== null)).toBe(true)
+    const commentItem = list.find((n) => n.kind === 'blog_comment')!
+    expect(commentItem.commentId).toBe(oldComment.id)
+    expect(commentItem.href).toBe(`/c/notif-test/blog/${postId}#comment-${oldComment.id}`)
+    expect(list.some((n) => n.kind === 'blog_like' && n.actor === 'bob')).toBe(true)
+
+    const inbox = await listInbox('alice')
+    const notifConv = inbox.find((c) => c.kind === 'notifications')
+    expect(notifConv?.unread).toBe(0)
+    expect(notifConv?.lastAt).toBeGreaterThan(0)
+
+    // Subsequent calls do not duplicate backfilled entries.
+    expect(await listNotifications('alice')).toHaveLength(2)
   })
 })

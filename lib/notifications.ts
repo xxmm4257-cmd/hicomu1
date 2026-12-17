@@ -1,8 +1,10 @@
+import { loadCommunities } from './communities'
+import { loadContent } from './content'
 import { id } from './ids'
 import { p } from './paths'
 import { readJson, withLock, writeJsonAtomic } from './store'
 import { findUser } from './users'
-import type { User } from './types'
+import type { Content, User } from './types'
 
 export type NotificationKind = 'blog_like' | 'blog_comment'
 
@@ -31,6 +33,7 @@ export interface NotificationView extends BlogNotification {
 
 interface NotificationFile {
   version: 1
+  backfilledAt?: number
   items: BlogNotification[]
 }
 
@@ -47,8 +50,10 @@ function fileOf(username: string): string {
 async function load(username: string): Promise<NotificationFile> {
   const raw = await readJson<unknown>(fileOf(username), { version: 1, items: [] })
   if (typeof raw !== 'object' || raw === null) return { version: 1, items: [] }
+  const backfilledAtRaw = (raw as { backfilledAt?: unknown }).backfilledAt
+  const backfilledAt = typeof backfilledAtRaw === 'number' && Number.isFinite(backfilledAtRaw) ? backfilledAtRaw : undefined
   const items = (raw as { items?: unknown }).items
-  if (!Array.isArray(items)) return { version: 1, items: [] }
+  if (!Array.isArray(items)) return { version: 1, ...(backfilledAt ? { backfilledAt } : {}), items: [] }
   const clean = items.filter(
     (item): item is BlogNotification =>
       typeof item === 'object' &&
@@ -61,15 +66,109 @@ async function load(username: string): Promise<NotificationFile> {
       typeof (item as BlogNotification).createdAt === 'number',
   )
   clean.sort((a, b) => b.createdAt - a.createdAt)
-  return { version: 1, items: clean.slice(0, MAX_NOTIFICATIONS) }
+  return { version: 1, ...(backfilledAt ? { backfilledAt } : {}), items: clean.slice(0, MAX_NOTIFICATIONS) }
 }
 
 async function save(username: string, store: NotificationFile): Promise<void> {
   const trimmed: NotificationFile = {
     version: 1,
+    ...(store.backfilledAt ? { backfilledAt: store.backfilledAt } : {}),
     items: [...store.items].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_NOTIFICATIONS),
   }
   await writeJsonAtomic(fileOf(username), trimmed)
+}
+
+/**
+ * One-time lazy backfill of historical blog comments and likes that happened before
+ * notifications.json existed for this user. Backfilled entries are marked read so old
+ * history appears in 通知中心 without flooding unread badges.
+ */
+async function ensureBackfilled(username: string): Promise<NotificationFile> {
+  const initial = await load(username)
+  if (initial.backfilledAt) return initial
+
+  const file = fileOf(username)
+  return withLock(file, async () => {
+    const store = await load(username)
+    if (store.backfilledAt) return store
+
+    const now = Date.now()
+    const existingCommentIds = new Set(
+      store.items.filter((i) => i.kind === 'blog_comment' && i.commentId).map((i) => i.commentId!),
+    )
+    const existingLikeKeys = new Set(
+      store.items.filter((i) => i.kind === 'blog_like').map((i) => `${i.actor}:${i.postId}`),
+    )
+
+    const communities = await loadCommunities()
+    for (const community of communities) {
+      if (community.hiddenAt) continue
+      const [rows, social] = await Promise.all([
+        loadContent(community.id, 'blog'),
+        readJson<{ likes?: Record<string, unknown> }>(p.spaceBlogSocial(community.id), {}),
+      ])
+      const myPosts = new Map<string, Content>()
+      for (const row of rows) {
+        if (!row.parentId && !row.hiddenAt && row.authorUsername === username) {
+          myPosts.set(row.id, row)
+        }
+      }
+      if (myPosts.size === 0) continue
+
+      for (const row of rows) {
+        if (!row.parentId || row.hiddenAt || !row.authorUsername || row.authorUsername === username) continue
+        const post = myPosts.get(row.parentId)
+        if (!post || existingCommentIds.has(row.id)) continue
+        existingCommentIds.add(row.id)
+        store.items.push({
+          id: id(),
+          kind: 'blog_comment',
+          recipient: username,
+          actor: row.authorUsername,
+          spaceId: community.id,
+          spaceSlug: community.slug,
+          spaceName: community.name,
+          postId: post.id,
+          postTitle: post.title ?? '无标题文章',
+          commentId: row.id,
+          commentExcerpt: row.body.replace(/\s+/g, ' ').trim().slice(0, 100),
+          createdAt: row.createdAt,
+          readAt: now,
+        })
+      }
+
+      const likes = social?.likes
+      if (likes && typeof likes === 'object') {
+        for (const [postId, users] of Object.entries(likes)) {
+          const post = myPosts.get(postId)
+          if (!post || !Array.isArray(users)) continue
+          for (const actor of users) {
+            if (typeof actor !== 'string' || !actor || actor === username) continue
+            const key = `${actor}:${postId}`
+            if (existingLikeKeys.has(key)) continue
+            existingLikeKeys.add(key)
+            store.items.push({
+              id: id(),
+              kind: 'blog_like',
+              recipient: username,
+              actor,
+              spaceId: community.id,
+              spaceSlug: community.slug,
+              spaceName: community.name,
+              postId: post.id,
+              postTitle: post.title ?? '无标题文章',
+              createdAt: post.editedAt ?? post.createdAt,
+              readAt: now,
+            })
+          }
+        }
+      }
+    }
+
+    store.backfilledAt = now
+    await save(username, store)
+    return load(username)
+  })
 }
 
 export function notificationHref(
@@ -194,7 +293,7 @@ export async function removeUnreadLikeNotification(input: {
 }
 
 export async function listNotifications(username: string): Promise<NotificationView[]> {
-  const store = await load(username)
+  const store = await ensureBackfilled(username)
   const cache = new Map<string, User | null>()
   const out: NotificationView[] = []
   for (const item of store.items) {
@@ -212,7 +311,7 @@ export async function getNotificationSummary(username: string): Promise<{
   unread: number
   latest: NotificationView | null
 }> {
-  const store = await load(username)
+  const store = await ensureBackfilled(username)
   const unread = store.items.reduce((sum, item) => (item.readAt === null ? sum + 1 : sum), 0)
   const first = store.items[0]
   if (!first) return { unread, latest: null }
