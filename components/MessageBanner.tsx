@@ -87,6 +87,7 @@ export function MessageBanner({
           if (item.unread <= before) continue
           if (item.muted) continue
           if (dmThread && item.kind === 'dm' && item.threadId === dmThread) continue
+          if (path === '/messages/notifications' && item.kind === 'notifications') continue
           if (groupSlug && item.kind === 'group' && item.slug === groupSlug) continue
           if (item.lastFrom === currentUserId) continue
           // Several arrived at once: newest wins.
@@ -112,11 +113,20 @@ export function MessageBanner({
   if (!shown) return null
 
   const href =
-    shown.kind === 'dm' ? `/messages/${shown.threadId}` : `/c/${shown.slug}/chat`
+    shown.kind === 'notifications'
+      ? '/messages/notifications'
+      : shown.kind === 'dm'
+        ? `/messages/${shown.threadId}`
+        : `/c/${shown.slug}/chat`
 
   const preview = shown.lastBody.length > 60 ? `${shown.lastBody.slice(0, 60)}…` : shown.lastBody
   // Display name, never the raw username — a username is an identifier, not a label.
-  const speaker = (shown.kind === 'group' ? shown.lastFromName : shown.peerName) ?? shown.lastFrom
+  const speaker =
+    shown.kind === 'group'
+      ? (shown.lastFromName ?? shown.lastFrom)
+      : shown.kind === 'dm'
+        ? (shown.peerName ?? shown.lastFrom)
+        : ''
 
   // HC's shape: a floating card, not a full-width strip. Main area and the close button
   // are SIBLING buttons — a <button> cannot nest another one (the tap would bubble).

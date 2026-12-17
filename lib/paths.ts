@@ -51,6 +51,8 @@ export const p = {
   personalPlugins: (username: string) => path.join(dataDir(), 'personal', username, 'plugins.json'),
   personalPluginStore: (username: string, pluginId: string) =>
     path.join(dataDir(), 'personal', username, 'plugin-data', `${pluginId}.json`),
+  /** Per-user notification center feed (blog likes, comments, etc.). */
+  userNotifications: (username: string) => path.join(dataDir(), 'personal', username, 'notifications.json'),
   dmThread: (threadId: string) => path.join(dataDir(), 'dm', `${threadId}.jsonl`),
   dmMedia: (threadId: string) => path.join(dataDir(), 'dm-media', threadId),
   /** Global profile avatars (not tied to a Space). */

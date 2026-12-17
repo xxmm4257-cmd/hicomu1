@@ -521,7 +521,11 @@ export async function SpaceBlogPost({
           {comments.length === 0 ? <p className="hc-empty-line">还没有评论，来说第一句吧。</p> : null}
           <div className="hc-comment-list">
             {comments.map((comment) => (
-              <div key={comment.id} className={comment.hiddenAt ? 'hc-comment hc-post-hidden' : 'hc-comment'}>
+              <div
+                key={comment.id}
+                id={`comment-${comment.id}`}
+                className={comment.hiddenAt ? 'hc-comment hc-post-hidden' : 'hc-comment'}
+              >
                 {!comment.anonymous ? (
                   <Avatar
                     name={comment.authorName ?? '匿名'}

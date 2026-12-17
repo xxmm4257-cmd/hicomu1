@@ -104,11 +104,25 @@ export function ScrollRestoration() {
     if (!navigating.current) write(currentKey.current, scrollTop.current)
     const nextKey = pathname + window.location.search
     const target = restoreNext.current ? read(nextKey) : null
+    const hash = restoreNext.current ? '' : window.location.hash
     restoreNext.current = false
     // Two frames: the first lets the route commit, the second lets fixed-aspect covers
     // settle before we set the final position.
     const first = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (hash && hash.length > 1) {
+          let element: HTMLElement | null = null
+          try {
+            element = document.getElementById(decodeURIComponent(hash.slice(1)))
+          } catch {
+            element = document.getElementById(hash.slice(1))
+          }
+          if (element) {
+            element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+            scrollTop.current = main.scrollTop
+            return
+          }
+        }
         main.scrollTop = target ?? 0
         scrollTop.current = main.scrollTop
       })

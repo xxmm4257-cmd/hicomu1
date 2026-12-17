@@ -5,6 +5,7 @@ import { assertPluginEnabled } from '../../../../../../lib/plugins/host'
 import { loadContent } from '../../../../../../lib/content'
 import { canViewContent } from '../../../../../../lib/visibility'
 import { createBlogComment, publicBlogReadable } from '../../../../../../lib/blog'
+import { addNotification } from '../../../../../../lib/notifications'
 
 /** Post a comment on one blog article. It is a child Content row. */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -61,6 +62,25 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       membership,
       body: body.body,
     })
+    if (post.authorUsername && post.authorUsername !== user.username) {
+      try {
+        await addNotification({
+          kind: 'blog_comment',
+          recipient: post.authorUsername,
+          actor: user.username,
+          spaceId: community.id,
+          spaceSlug: community.slug,
+          spaceName: community.name,
+          postId: post.id,
+          postTitle: post.title ?? '无标题文章',
+          commentId: item.id,
+          commentExcerpt: body.body.replace(/\s+/g, ' ').trim().slice(0, 100),
+          createdAt: item.createdAt,
+        })
+      } catch {
+        // Notification delivery should not fail the comment itself.
+      }
+    }
     return json({ item }, { status: 201 })
   } catch (error) {
     const code = (error as Error).message

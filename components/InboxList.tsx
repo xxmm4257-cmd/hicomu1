@@ -86,20 +86,27 @@ export function InboxList({
     <div className="hc-list">
       {conversations.map((conversation) => {
         const href =
-          conversation.kind === 'dm'
-            ? `/messages/${conversation.threadId}`
-            : `/c/${conversation.slug}/chat`
+          conversation.kind === 'notifications'
+            ? '/messages/notifications'
+            : conversation.kind === 'dm'
+              ? `/messages/${conversation.threadId}`
+              : `/c/${conversation.slug}/chat`
         const badge = conversation.muted ? 0 : conversation.unread
-        const preview = conversation.lastBody || (conversation.kind === 'group' ? '社区大群' : '还没有消息')
+        const preview =
+          conversation.lastBody ||
+          (conversation.kind === 'group'
+            ? '社区大群'
+            : conversation.kind === 'notifications'
+              ? '暂无博客互动通知'
+              : '还没有消息')
         const author =
-          conversation.lastFrom && conversation.lastFrom !== ''
-            ? conversation.kind === 'dm'
-              ? ''
-              : `${conversation.lastFromName ?? conversation.lastFrom}：`
+          conversation.kind === 'group' && conversation.lastFrom
+            ? `${conversation.lastFromName ?? conversation.lastFrom}：`
             : ''
         return (
           <div key={conversation.id} className="hc-inbox-row-wrap">
             <InboxRow
+              kind={conversation.kind}
               href={href}
               title={conversation.kind === 'group' ? `# ${conversation.title}` : conversation.title}
               avatarName={conversation.title}
@@ -142,7 +149,28 @@ export function InboxList({
  * previous version always placed it 44px below the row's top-right corner, which could
  * put it nowhere near what the user pressed.
  */
+function NotificationBellAvatar() {
+  return (
+    <span className="hc-inbox-bell" aria-hidden="true">
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
+    </span>
+  )
+}
+
 function InboxRow({
+  kind,
   href,
   title,
   avatarName,
@@ -156,6 +184,7 @@ function InboxRow({
   time,
   onOpenMenu,
 }: {
+  kind: Conversation['kind']
   href: string
   title: string
   avatarName: string
@@ -176,7 +205,11 @@ function InboxRow({
       href={href}
       {...longPress}
     >
-      <Avatar className="hc-inbox-avatar" name={avatarName} color={avatarColor} image={avatarImage} size={44} />
+      {kind === 'notifications' ? (
+        <NotificationBellAvatar />
+      ) : (
+        <Avatar className="hc-inbox-avatar" name={avatarName} color={avatarColor} image={avatarImage} size={44} />
+      )}
       <span className="hc-list-main hc-inbox-main">
         <span className="hc-inbox-top">
           <span className="hc-inbox-title">{title}</span>

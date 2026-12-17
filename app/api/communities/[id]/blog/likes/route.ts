@@ -6,6 +6,7 @@ import { loadContent } from '../../../../../../lib/content'
 import { canViewContent } from '../../../../../../lib/visibility'
 import { setLiked } from '../../../../../../lib/blog-social'
 import { publicBlogReadable } from '../../../../../../lib/blog'
+import { addNotification, removeUnreadLikeNotification } from '../../../../../../lib/notifications'
 
 /** Like/unlike one blog post; only members who can actually read it may react. */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -56,5 +57,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     username: user.username,
     liked: body.action === 'like',
   })
+  if (post.authorUsername && post.authorUsername !== user.username) {
+    try {
+      if (body.action === 'like') {
+        await addNotification({
+          kind: 'blog_like',
+          recipient: post.authorUsername,
+          actor: user.username,
+          spaceId: community.id,
+          spaceSlug: community.slug,
+          spaceName: community.name,
+          postId: post.id,
+          postTitle: post.title ?? '无标题文章',
+        })
+      } else {
+        await removeUnreadLikeNotification({
+          recipient: post.authorUsername,
+          actor: user.username,
+          postId: post.id,
+        })
+      }
+    } catch {
+      // Notification delivery should not fail the like itself.
+    }
+  }
   return json(result)
 }

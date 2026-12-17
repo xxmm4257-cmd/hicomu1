@@ -2,6 +2,7 @@ import { listCommunitiesForUser } from './communities'
 import { listThreads } from './dm'
 import { lastChatMessage, unreadCount, unreadMentions } from './chat'
 import { getChatPrefs } from './chat-prefs'
+import { formatNotificationPreview, getNotificationSummary } from './notifications'
 import { findUser } from './users'
 
 /**
@@ -54,6 +55,19 @@ export type Conversation =
       pinned: boolean
       muted: boolean
     }
+  | {
+      kind: 'notifications'
+      id: 'notifications'
+      title: string
+      avatarColor: string
+      avatarImage: string | null
+      lastBody: string
+      lastFrom: string
+      lastAt: number
+      unread: number
+      pinned: boolean
+      muted: boolean
+    }
 
 export function dmConversationId(threadId: string): string {
   return `dm:${threadId}`
@@ -72,15 +86,30 @@ export function sortConversations(list: Conversation[]): Conversation[] {
 }
 
 export async function listInbox(username: string): Promise<Conversation[]> {
-  const [threads, communities, prefs] = await Promise.all([
+  const [threads, communities, prefs, notifSummary] = await Promise.all([
     listThreads(username),
     listCommunitiesForUser(username),
     getChatPrefs(username),
+    getNotificationSummary(username),
   ])
   const pinned = new Set(prefs.pinned)
   const muted = new Set(prefs.muted)
 
-  const out: Conversation[] = []
+  const out: Conversation[] = [
+    {
+      kind: 'notifications',
+      id: 'notifications',
+      title: '通知中心',
+      avatarColor: '#f59e0b',
+      avatarImage: null,
+      lastBody: notifSummary.latest ? formatNotificationPreview(notifSummary.latest) : '暂无博客互动通知',
+      lastFrom: '',
+      lastAt: notifSummary.latest?.createdAt ?? 0,
+      unread: notifSummary.unread,
+      pinned: pinned.has('notifications'),
+      muted: muted.has('notifications'),
+    },
+  ]
 
   for (const thread of threads) {
     const peer = thread.a === username ? thread.b : thread.a
