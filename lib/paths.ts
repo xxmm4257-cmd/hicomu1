@@ -41,6 +41,9 @@ export const p = {
   /** One KV namespace per space × community plugin (quota enforced by lib/plugin-store). */
   spacePluginStore: (spaceId: string, pluginId: string) =>
     path.join(dataDir(), 'spaces', spaceId, 'plugin-data', `${pluginId}.json`),
+  /** Server-side isolated anonymous mailbox per space × community plugin. */
+  spacePluginMailbox: (spaceId: string, pluginId: string) =>
+    path.join(dataDir(), 'spaces', spaceId, 'plugin-mailbox', `${pluginId}.json`),
   /** Site plugin library: submissions, approved versions and their code packages. */
   pluginRegistry: () => path.join(dataDir(), 'plugins', 'registry.json'),
   pluginPackage: (pluginId: string, version: string) =>

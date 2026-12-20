@@ -348,6 +348,27 @@ function buildSdkScript(options: BuildPluginSrcDocOptions): string {
     dm: {
       send: function (input) { return call('dm.send', input || {}); }
     },
+    mailbox: {
+      send: function (input) { return call('mailbox.send', input || {}); },
+      list: function (options) { return call('mailbox.list', options || {}); },
+      get: function (threadId, options) {
+        var opts = Object.assign({ threadId: threadId }, options || {});
+        return call('mailbox.get', opts);
+      },
+      reply: function (threadId, input) {
+        var payload = Object.assign({ threadId: threadId }, input || {});
+        return call('mailbox.reply', payload);
+      },
+      recall: function (threadId, messageId) {
+        return call('mailbox.recall', { threadId: threadId, messageId: messageId });
+      },
+      hide: function (threadId) { return call('mailbox.hide', { threadId: threadId }); },
+      unread: function () { return call('mailbox.unread'); },
+      papers: {
+        list: function () { return call('mailbox.papers.list'); },
+        save: function (papers) { return call('mailbox.papers.save', { papers: papers || [] }); }
+      }
+    },
     media: {
       upload: function (options) { return call('media.upload', options || {}); },
       preview: function (options) { return call('media.preview', options || {}); }

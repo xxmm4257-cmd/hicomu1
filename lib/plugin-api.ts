@@ -30,6 +30,18 @@ import {
   setPersonalPluginValue,
   setPluginValue,
 } from './plugin-store'
+import {
+  getAnonymousThread,
+  getAnonymousUnreadCount,
+  getCustomPapers,
+  hideAnonymousThread,
+  listAnonymousThreads,
+  MAILBOX_BODY_MAX,
+  recallAnonymousMessage,
+  replyAnonymousThread,
+  saveCustomPapers,
+  sendAnonymousLetters,
+} from './plugin-mailbox'
 import { isSiteAdmin, loadUsers } from './users'
 import type {
   ContentVisibility,
@@ -651,6 +663,188 @@ export async function runPluginCall(context: PluginCallContext): Promise<unknown
         meta: { sentCount: sent.length, failedCount: failed.length, spaceId: context.space.id },
       })
       return { ok: sent.length > 0, sent, failed }
+    }
+
+    case 'mailbox.send': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const modeRaw = typeof params.mode === 'string' ? params.mode : 'random1'
+      if (modeRaw !== 'random1' && modeRaw !== 'randomN' && modeRaw !== 'pick') {
+        throw new PluginCallError('寄送模式不对')
+      }
+      const body = stringParam(params, 'body', MAILBOX_BODY_MAX)
+      const to = Array.isArray(params.to)
+        ? params.to.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).map((u) => u.trim())
+        : undefined
+      const count = typeof params.count === 'number' && Number.isFinite(params.count) ? params.count : undefined
+      const members = await loadMembers(context.space.id)
+      try {
+        return await sendAnonymousLetters({
+          spaceId: context.space.id,
+          pluginId: manifest.id,
+          sender: context.viewer.username,
+          mode: modeRaw,
+          to,
+          count,
+          body,
+          paper: params.paper,
+          communityMemberUsernames: members.map((m) => m.username),
+        })
+      } catch (error) {
+        const code = (error as Error).message
+        if (code === 'empty_body') throw new PluginCallError('信件内容不能为空')
+        if (code === 'body_too_long') throw new PluginCallError(`信件内容不能超过 ${MAILBOX_BODY_MAX} 字`)
+        if (code === 'no_recipients') throw new PluginCallError('当前没有可寄送的其他社区成员')
+        if (code === 'too_many_recipients') throw new PluginCallError('单次群发人数超过上限')
+        throw new PluginCallError('寄出匿名信失败')
+      }
+    }
+
+    case 'mailbox.list': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const boxRaw = typeof params.box === 'string' ? params.box : 'all'
+      const box = boxRaw === 'inbox' || boxRaw === 'sent' ? boxRaw : 'all'
+      return listAnonymousThreads({
+        spaceId: context.space.id,
+        pluginId: manifest.id,
+        viewer: context.viewer.username,
+        box,
+      })
+    }
+
+    case 'mailbox.get': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const threadId = stringParam(params, 'threadId', 64)
+      const markRead = params.markRead === true
+      try {
+        return await getAnonymousThread({
+          spaceId: context.space.id,
+          pluginId: manifest.id,
+          viewer: context.viewer.username,
+          threadId,
+          markRead,
+        })
+      } catch (error) {
+        if ((error as Error).message === 'not_found') throw new PluginCallError('信件不存在或无权查看', 404)
+        throw new PluginCallError('读取信件失败')
+      }
+    }
+
+    case 'mailbox.reply': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const threadId = stringParam(params, 'threadId', 64)
+      const body = stringParam(params, 'body', MAILBOX_BODY_MAX)
+      try {
+        return await replyAnonymousThread({
+          spaceId: context.space.id,
+          pluginId: manifest.id,
+          viewer: context.viewer.username,
+          threadId,
+          body,
+          paper: params.paper,
+        })
+      } catch (error) {
+        const code = (error as Error).message
+        if (code === 'not_found') throw new PluginCallError('信件不存在或无权回信', 404)
+        if (code === 'empty_body') throw new PluginCallError('回信内容不能为空')
+        if (code === 'body_too_long') throw new PluginCallError(`回信内容不能超过 ${MAILBOX_BODY_MAX} 字`)
+        if (code === 'thread_full') throw new PluginCallError('该匿名对话消息条数已达上限')
+        throw new PluginCallError('回信失败')
+      }
+    }
+
+    case 'mailbox.recall': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const threadId = stringParam(params, 'threadId', 64)
+      const messageId = stringParam(params, 'messageId', 64)
+      try {
+        return await recallAnonymousMessage({
+          spaceId: context.space.id,
+          pluginId: manifest.id,
+          viewer: context.viewer.username,
+          threadId,
+          messageId,
+        })
+      } catch (error) {
+        const code = (error as Error).message
+        if (code === 'not_found') throw new PluginCallError('消息不存在', 404)
+        if (code === 'forbidden_recall') forbidden('只能撤回自己发出的信件')
+        throw new PluginCallError('撤回失败')
+      }
+    }
+
+    case 'mailbox.hide': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const threadId = stringParam(params, 'threadId', 64)
+      try {
+        return await hideAnonymousThread({
+          spaceId: context.space.id,
+          pluginId: manifest.id,
+          viewer: context.viewer.username,
+          threadId,
+        })
+      } catch (error) {
+        if ((error as Error).message === 'not_found') throw new PluginCallError('信件不存在', 404)
+        throw new PluginCallError('移除失败')
+      }
+    }
+
+    case 'mailbox.unread': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        return { unreadCount: 0 }
+      }
+      const unreadCount = await getAnonymousUnreadCount({
+        spaceId: context.space.id,
+        pluginId: manifest.id,
+        viewer: context.viewer.username,
+      })
+      return { unreadCount }
+    }
+
+    case 'mailbox.papers.list': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const papers = await getCustomPapers({
+        spaceId: context.space.id,
+        pluginId: manifest.id,
+        viewer: context.viewer.username,
+      })
+      return { papers }
+    }
+
+    case 'mailbox.papers.save': {
+      requirePermission(context, 'mailbox.anon')
+      if (context.space.kind !== 'community' || !context.membership) {
+        forbidden('匿名信箱仅限社区成员在社区内使用')
+      }
+      const rawPapers = Array.isArray(params.papers) ? params.papers : []
+      const papers = await saveCustomPapers({
+        spaceId: context.space.id,
+        pluginId: manifest.id,
+        viewer: context.viewer.username,
+        papers: rawPapers,
+      })
+      return { papers }
     }
 
     default:

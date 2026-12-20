@@ -248,6 +248,7 @@ export type Permission =
   | 'friends.read'
   | 'chat.send'
   | 'dm.send'
+  | 'mailbox.anon'
   | 'visitor.write'
   | 'nav.external'
 

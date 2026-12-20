@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { requireUser } from '@/lib/session'
 import { getCommunityBySlug, getMembership, loadMembers } from '@/lib/communities'
 import { loadCommunityManifest, loadSpacePluginRuntimes } from '@/lib/plugins/host'
+import { getAnonymousUnreadCount } from '@/lib/plugin-mailbox'
 import { spacePluginMap } from '@/lib/community-plugins'
 import { communityAccess, joinAccessFor } from '@/lib/visibility'
 import { joinPluginForSpace } from '@/lib/joins'
@@ -112,6 +113,28 @@ export default async function CommunityPage({
     }
   }
 
+  const pluginBadges: Record<string, number> = {}
+  const mailboxPluginIds = new Set<string>()
+  for (const m of published.modules) {
+    if (m.plugin.permissions.includes('mailbox.anon')) {
+      mailboxPluginIds.add(m.plugin.id)
+    }
+  }
+  await Promise.all(
+    [...mailboxPluginIds].map(async (pid) => {
+      try {
+        const unread = await getAnonymousUnreadCount({
+          spaceId: community.id,
+          pluginId: pid,
+          viewer: user.username,
+        })
+        if (unread > 0) pluginBadges[pid] = unread
+      } catch {
+        // Non-critical badge lookup; ignore transient errors.
+      }
+    }),
+  )
+
   return (
     <CommunityHome
       community={community}
@@ -125,6 +148,7 @@ export default async function CommunityPage({
       prefs={prefs}
       blogEnabled={blogEnabled}
       pluginRuntimes={pluginRuntimes}
+      pluginBadges={pluginBadges}
       safeMode={safeMode}
     />
   )

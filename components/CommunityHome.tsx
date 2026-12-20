@@ -24,6 +24,7 @@ export function CommunityHome({
   prefs,
   blogEnabled,
   pluginRuntimes,
+  pluginBadges,
   safeMode = false,
 }: {
   community: Space
@@ -39,6 +40,7 @@ export function CommunityHome({
   prefs: Prefs
   blogEnabled: boolean
   pluginRuntimes?: Record<string, SerializedPluginRuntime>
+  pluginBadges?: Record<string, number>
   safeMode?: boolean
 }) {
   const isAdmin = membership.role === 'owner' || membership.role === 'admin'
@@ -95,6 +97,7 @@ export function CommunityHome({
             blogEnabled={blogEnabled}
             canWrite
             pluginRuntimes={pluginRuntimes}
+            pluginBadges={pluginBadges}
             safeMode={safeMode}
             centered={centered}
           />
@@ -108,6 +111,7 @@ export function CommunityHome({
             blogEnabled={blogEnabled}
             canWrite
             pluginRuntimes={pluginRuntimes}
+            pluginBadges={pluginBadges}
             safeMode={safeMode}
           />
         )}

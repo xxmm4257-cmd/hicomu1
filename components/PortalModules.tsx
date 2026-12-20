@@ -261,12 +261,41 @@ function ModuleEntryIcon({ pluginId }: { pluginId: string }) {
   )
 }
 
+function UnreadBadge({ count }: { count?: number }) {
+  if (!count || count <= 0) return null
+  return (
+    <span
+      aria-label={`${count} 条未读`}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 18,
+        height: 18,
+        padding: '0 5px',
+        marginLeft: 6,
+        borderRadius: 999,
+        background: '#ef4444',
+        color: '#ffffff',
+        fontSize: 11,
+        fontWeight: 700,
+        lineHeight: 1,
+        verticalAlign: 'middle',
+      }}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  )
+}
+
 function EntryLink({
   module,
   basePath,
+  badgeCount,
 }: {
   module: ResolvedPortalModule
   basePath: string
+  badgeCount?: number
 }) {
   const iconColor = validIconColor(module.config.iconColor)
   return (
@@ -280,11 +309,28 @@ function EntryLink({
         className="hc-module-icon"
         data-plugin={module.plugin.id}
         aria-hidden="true"
-        style={iconColor ? { color: iconColor } : undefined}
+        style={iconColor ? { color: iconColor, position: 'relative' } : { position: 'relative' }}
       >
         <ModuleEntryIcon pluginId={module.plugin.id} />
+        {badgeCount && badgeCount > 0 ? (
+          <span
+            style={{
+              position: 'absolute',
+              top: -2,
+              right: -2,
+              width: 9,
+              height: 9,
+              borderRadius: 999,
+              background: '#ef4444',
+              border: '1.5px solid var(--hc-surface, #fff)',
+            }}
+          />
+        ) : null}
       </span>
-      <span className="hc-module-title">{module.title ?? module.plugin.name}</span>
+      <span className="hc-module-title">
+        {module.title ?? module.plugin.name}
+        <UnreadBadge count={badgeCount} />
+      </span>
       <span className="hc-module-desc">{module.plugin.description}</span>
       <span className="hc-module-arrow" aria-hidden="true">
         →
@@ -307,6 +353,7 @@ export function PortalModuleView({
   /** The studio shows an empty block so a freshly added module is visible. */
   showEmpty = false,
   pluginRuntimes,
+  pluginBadges,
   safeMode = false,
   discoverableCommunities = [],
 }: {
@@ -322,10 +369,14 @@ export function PortalModuleView({
   presentation?: 'entry'
   showEmpty?: boolean
   pluginRuntimes?: Record<string, SerializedPluginRuntime>
+  pluginBadges?: Record<string, number>
   safeMode?: boolean
   discoverableCommunities?: DiscoverableCommunity[]
 }) {
-  if (presentation === 'entry') return <EntryLink module={module} basePath={basePath} />
+  const badgeCount = pluginBadges?.[module.plugin.id]
+  if (presentation === 'entry') {
+    return <EntryLink module={module} basePath={basePath} badgeCount={badgeCount} />
+  }
   if (module.mode === 'header') {
     return (
       <SpaceHeader
@@ -402,7 +453,7 @@ export function PortalModuleView({
           <p className="hc-hint">保存并刷新后将在此实时渲染「{module.plugin.name}」。</p>
         </section>
       ) : (
-        <EntryLink module={module} basePath={basePath} />
+        <EntryLink module={module} basePath={basePath} badgeCount={badgeCount} />
       )
     }
     const hideHeader = module.config.hideTitle === true
@@ -415,7 +466,10 @@ export function PortalModuleView({
       <section className={hideHeader ? 'hc-plugin-widget-bare' : 'hc-card hc-plugin-widget-card'}>
         {!hideHeader ? (
           <header className="hc-portal-section-head">
-            <h2>{moduleHeading(module)}</h2>
+            <h2>
+              {moduleHeading(module)}
+              <UnreadBadge count={badgeCount} />
+            </h2>
             <Link className="hc-text-button" href={`${basePath}/${routeOf(module)}`}>
               全屏 →
             </Link>
@@ -440,7 +494,7 @@ export function PortalModuleView({
     )
   }
   if (module.mode === 'entry') {
-    return <EntryLink module={module} basePath={basePath} />
+    return <EntryLink module={module} basePath={basePath} badgeCount={badgeCount} />
   }
 
   if (module.plugin.id === 'communities') {
@@ -521,6 +575,7 @@ export function PortalModules({
   blogEnabled,
   canWrite,
   pluginRuntimes,
+  pluginBadges,
   safeMode = false,
   discoverableCommunities = [],
 }: {
@@ -534,6 +589,7 @@ export function PortalModules({
   blogEnabled: boolean
   canWrite: boolean
   pluginRuntimes?: Record<string, SerializedPluginRuntime>
+  pluginBadges?: Record<string, number>
   safeMode?: boolean
   discoverableCommunities?: DiscoverableCommunity[]
 }) {
@@ -551,6 +607,7 @@ export function PortalModules({
           blogEnabled={blogEnabled}
           canWrite={canWrite}
           pluginRuntimes={pluginRuntimes}
+          pluginBadges={pluginBadges}
           safeMode={safeMode}
           discoverableCommunities={discoverableCommunities}
         />

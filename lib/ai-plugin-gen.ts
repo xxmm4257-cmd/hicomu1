@@ -68,6 +68,7 @@ ${libsDoc}
 - \`hic.ui.open(url)\` → 打开站内路径（如 \`/explore\`）或外部 \`https://\` 链接（需管理员授予 \`nav.external\` 权限；有该权限时 \`<a target="_blank">\` 也可直接跳出沙箱）
 - \`hic.store.get(key)\` / \`set(key, stringValue)\` / \`remove(key)\` / \`clear()\` / \`usage()\` → 空间内插件专属 KV 存储（5MB，值必须是字符串，对象请 JSON.stringify）
 - \`hic.content.list({ limit, before })\` / \`create({ title, body, anonymous })\` / \`update({ id, title, body })\` / \`delete(id)\` → 需 \`content.read\` / \`content.write\` 权限（若插件用于“家”或“浏览页/探索页”且希望来访用户也能留言/互动/投稿，需额外声明 \`visitor.write\` 权限；同插件 \`home-widget\` 与 \`page\` 共享数据）
+- \`hic.mailbox.send({ mode, to?, count?, body, paper? })\` / \`list({ box? })\` / \`get(threadId, { markRead? })\` / \`reply(threadId, { body, paper? })\` / \`recall(threadId, messageId)\` / \`hide(threadId)\` / \`unread()\` / \`papers.list()\` / \`papers.save(papers)\` → 需 \`mailbox.anon\` 权限，社区内服务端私密隔离匿名信箱（仅收发双方可见，自动脱敏匿名代号，支持宿主入口未读红点）
 - \`hic.room.join()\` / \`leave()\` / \`setPresence(stateObj)\` / \`emit(eventType, payload)\` / \`onPresence((players) => ...)\` / \`onEvent((ev) => ...)\` → 轻量房间实时广播与多人同屏状态（每个玩家拥有独立状态槽不互相覆盖，适合实时弹幕、RPG 走位互动、协作白板）
 - \`hic.media.upload({ accept? })\` → 唤起宿主文件选择框上传图片（≤6MB）、音频（≤20MB）或 PDF（≤30MB）到当前空间媒体库并返回 \`{ url, fullUrl, bytes, name, mime }\`
 - \`hic.media.preview({ url, title?, mime? })\` → 在宿主层弹出原生 PDF 阅读器或高清图片预览浮层（带新窗口打开与下载按钮，仅限本站 \`/api/media/...\` 资源）
