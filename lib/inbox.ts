@@ -3,7 +3,7 @@ import { listThreads } from './dm'
 import { lastChatMessage, unreadCount, unreadMentions } from './chat'
 import { getChatPrefs } from './chat-prefs'
 import { formatNotificationPreview, getNotificationSummary } from './notifications'
-import { findUser } from './users'
+import { loadUsers } from './users'
 
 /**
  * The unified message list.
@@ -86,12 +86,14 @@ export function sortConversations(list: Conversation[]): Conversation[] {
 }
 
 export async function listInbox(username: string): Promise<Conversation[]> {
-  const [threads, communities, prefs, notifSummary] = await Promise.all([
+  const [threads, communities, prefs, notifSummary, usersList] = await Promise.all([
     listThreads(username),
     listCommunitiesForUser(username),
     getChatPrefs(username),
     getNotificationSummary(username),
+    loadUsers(),
   ])
+  const userByName = new Map(usersList.map((u) => [u.username, u] as const))
   const pinned = new Set(prefs.pinned)
   const muted = new Set(prefs.muted)
 
@@ -113,7 +115,7 @@ export async function listInbox(username: string): Promise<Conversation[]> {
 
   for (const thread of threads) {
     const peer = thread.a === username ? thread.b : thread.a
-    const peerUser = await findUser(peer)
+    const peerUser = userByName.get(peer) ?? null
     const id = dmConversationId(thread.id)
     // Unread is derived: messages after my read mark, not written by me. Counting here
     // (rather than storing a counter) means it can never drift out of sync.
@@ -137,35 +139,36 @@ export async function listInbox(username: string): Promise<Conversation[]> {
     })
   }
 
-  for (const community of communities) {
-    const id = groupConversationId(community.id)
-    const [unread, mentions, last] = await Promise.all([
-      unreadCount({ spaceId: community.id, username }),
-      unreadMentions({ spaceId: community.id, username }),
-      lastChatMessage(community.id),
-    ])
-    // Display name for the preview line and the top banner — a raw username there reads
-    // like the app forgot who this person is.
-    const lastUser = last ? await findUser(last.from) : null
-    out.push({
-      kind: 'group',
-      id,
-      spaceId: community.id,
-      slug: community.slug,
-      title: community.name,
-      avatarColor: community.theme.primary,
-      avatarImage: community.avatarImage ?? null,
-      // An image-only message has no text; the list still needs a preview.
-      lastBody: last ? last.body || (last.media?.length ? '[图片]' : '') : '',
-      lastFrom: last?.from ?? '',
-      lastFromName: lastUser?.displayName,
-      lastAt: last?.ts ?? 0,
-      unread,
-      mentions,
-      pinned: pinned.has(id),
-      muted: muted.has(id),
-    })
-  }
+  const groupRows = await Promise.all(
+    communities.map(async (community): Promise<Conversation> => {
+      const id = groupConversationId(community.id)
+      const [unread, mentions, last] = await Promise.all([
+        unreadCount({ spaceId: community.id, username }),
+        unreadMentions({ spaceId: community.id, username }),
+        lastChatMessage(community.id),
+      ])
+      const lastUser = last ? userByName.get(last.from) ?? null : null
+      return {
+        kind: 'group',
+        id,
+        spaceId: community.id,
+        slug: community.slug,
+        title: community.name,
+        avatarColor: community.theme.primary,
+        avatarImage: community.avatarImage ?? null,
+        // An image-only message has no text; the list still needs a preview.
+        lastBody: last ? last.body || (last.media?.length ? '[图片]' : '') : '',
+        lastFrom: last?.from ?? '',
+        lastFromName: lastUser?.displayName,
+        lastAt: last?.ts ?? 0,
+        unread,
+        mentions,
+        pinned: pinned.has(id),
+        muted: muted.has(id),
+      }
+    }),
+  )
+  out.push(...groupRows)
 
   return sortConversations(out)
 }

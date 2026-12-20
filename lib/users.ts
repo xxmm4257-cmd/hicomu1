@@ -1,6 +1,6 @@
 import { hashPassword, verifyPassword } from './auth'
 import { p } from './paths'
-import { readJson, withLock, writeJsonAtomic } from './store'
+import { readJsonCached, withLock, writeJsonAtomic } from './store'
 import type { PublicUser, SiteRole, User } from './types'
 
 type UsersFile = { users: User[] }
@@ -101,7 +101,7 @@ export async function updateProfile(
 }
 
 export async function loadUsers(): Promise<User[]> {
-  return (await readJson<UsersFile>(p.users(), { users: [] })).users
+  return (await readJsonCached<UsersFile>(p.users(), { users: [] })).users
 }
 
 export async function saveUsers(users: User[]): Promise<void> {

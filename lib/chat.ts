@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { id } from './ids'
 import { p } from './paths'
-import { appendJsonl, readJson, readJsonl, withLock, writeJsonAtomic, writeJsonlAtomic } from './store'
+import { appendJsonl, readJson, readJsonCached, readJsonl, withLock, writeJsonAtomic, writeJsonlAtomic } from './store'
 import { getMembership, loadMembers } from './communities'
 import { quoteExcerpt, QUOTE_EXCERPT_MAX } from './dm'
 import { isCommunityMediaUrl, MAX_CHAT_IMAGES, normaliseChatMedia } from './media-url'
@@ -189,7 +189,7 @@ export async function chatReadAt(input: {
   spaceId: string
   username: string
 }): Promise<number> {
-  const marks = await readJson<ReadMarks>(readMarksPath(input.spaceId), { readAt: {} })
+  const marks = await readJsonCached<ReadMarks>(readMarksPath(input.spaceId), { readAt: {} })
   return marks.readAt[input.username] ?? 0
 }
 
@@ -207,7 +207,7 @@ export async function unreadCount(input: {
   const membership = await getMembership(input.spaceId, input.username)
   if (!membership) return 0
   const messages = await loadChatMessages(input.spaceId)
-  const marks = await readJson<ReadMarks>(readMarksPath(input.spaceId), { readAt: {} })
+  const marks = await readJsonCached<ReadMarks>(readMarksPath(input.spaceId), { readAt: {} })
   const since = marks.readAt[input.username] ?? 0
   let count = 0
   for (const message of messages) {
@@ -283,7 +283,7 @@ export async function unreadMentions(input: {
   const membership = await getMembership(input.spaceId, input.username)
   if (!membership) return 0
   const messages = await loadChatMessages(input.spaceId)
-  const marks = await readJson<ReadMarks>(readMarksPath(input.spaceId), { readAt: {} })
+  const marks = await readJsonCached<ReadMarks>(readMarksPath(input.spaceId), { readAt: {} })
   const since = marks.readAt[input.username] ?? 0
   return messages.filter(
     (message) => message.ts > since && message.mentions?.includes(input.username),
