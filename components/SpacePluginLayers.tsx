@@ -361,11 +361,10 @@ export function SpacePluginLayers({
     )
     const syncTone = syncVisual.tone
 
-    const prevRadius = appEl.style.getPropertyValue('--hc-radius')
     const prevFont = appEl.style.fontFamily
-    const savedVars: Array<[string, string]> = []
+    const savedVars: Array<[string, string, string]> = []
     const setToken = (name: string, val: string) => {
-      savedVars.push([name, appEl.style.getPropertyValue(name)])
+      savedVars.push([name, appEl.style.getPropertyValue(name), val])
       appEl.style.setProperty(name, val)
     }
 
@@ -382,7 +381,7 @@ export function SpacePluginLayers({
 
     if (!bypassed && effectiveSkin) {
       if (typeof effectiveSkin.radius === 'number') {
-        appEl.style.setProperty('--hc-radius', `${effectiveSkin.radius}px`)
+        setToken('--hc-radius', `${effectiveSkin.radius}px`)
       }
       if (typeof effectiveSkin.blurPx === 'number' && effectiveSkin.blurPx > 0) {
         appEl.style.setProperty('--hc-skin-blur', `${effectiveSkin.blurPx}px`)
@@ -440,12 +439,15 @@ export function SpacePluginLayers({
       appEl.style.removeProperty('--hc-skin-blur')
       appEl.style.removeProperty('--hc-skin-surface-pct')
       for (let i = savedVars.length - 1; i >= 0; i--) {
-        const [k, prevVal] = savedVars[i]
+        const [k, prevVal, appliedVal] = savedVars[i]
+        // Only restore if this layer's value is still active on the element;
+        // otherwise Shell/React has already updated the token for the next route
+        // and restoring `prevVal` would overwrite it with a stale colour (e.g. Explore's blue).
+        const currentVal = appEl.style.getPropertyValue(k).trim()
+        if (currentVal !== appliedVal.trim()) continue
         if (prevVal) appEl.style.setProperty(k, prevVal)
         else appEl.style.removeProperty(k)
       }
-      if (prevRadius) appEl.style.setProperty('--hc-radius', prevRadius)
-      else appEl.style.removeProperty('--hc-radius')
       appEl.style.fontFamily = prevFont
     }
   }, [backdrop, bypassed, effectiveSkin, hasAnyCustomLayer, isLiveOverride, layerOwnerId, previewUserTheme, runtimes, spaceKind, userTheme, yielded])
