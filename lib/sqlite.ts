@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS spaces (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('community', 'home', 'explore')),
-  slug TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL,
   name TEXT NOT NULL,
   owner_username TEXT,
   visibility TEXT NOT NULL,
