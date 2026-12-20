@@ -187,28 +187,45 @@ export function PortalGrid({ layouts, modules, streams, device, renderControls, 
       data-portal-centered={centered ? 'true' : undefined}
       style={gridStyle}
     >
-      {items.map(({ module, placement }) => (
-        <div key={module.id} className="hc-portal-grid-cell" data-module-id={module.id}
-          data-module-mode={module.mode}
-          data-effective-view={effectiveModuleView(module, placement)}
-          data-span-h={placement.h > 1 ? 'multi' : 'single'}
-          data-selected={renderControls || onSelectModule ? selectedId === module.id : undefined}
-          onPointerDown={onCellPointerDown ? (event) => onCellPointerDown(event, placement) : undefined}
-          onClick={onSelectModule ? (event) => {
-            const target = event.target as Element
-            if (!target.closest('button, input, select, textarea, audio, video, .hc-portal-ext-bar')) {
-              onSelectModule(module.id)
-            }
-          } : undefined}
-          style={{
-            gridColumn: `${(compactCenterCols ? placement.x - minX : placement.x) + 1} / span ${placement.w}`,
-            gridRow: `${placement.y + 1} / span ${placement.h}`,
-            '--hc-span-h': placement.h,
-          } as CSSProperties}>
-          {renderControls?.(placement)}
-          <PortalModuleView {...view} module={module} stream={byId.get(module.id)} presentation={placement.presentation} />
-        </div>
-      ))}
+      {(() => {
+        const AUTO_MOUNT_WIDGET_LIMIT = 3
+        let customWidgetIndex = 0
+        return items.map(({ module, placement }) => {
+          const isCustomWidget =
+            module.mode === 'widget' &&
+            module.plugin.kind === 'community' &&
+            placement.presentation !== 'entry'
+          const deferWidget = isCustomWidget && customWidgetIndex++ >= AUTO_MOUNT_WIDGET_LIMIT
+          return (
+            <div key={module.id} className="hc-portal-grid-cell" data-module-id={module.id}
+              data-module-mode={module.mode}
+              data-effective-view={effectiveModuleView(module, placement)}
+              data-span-h={placement.h > 1 ? 'multi' : 'single'}
+              data-selected={renderControls || onSelectModule ? selectedId === module.id : undefined}
+              onPointerDown={onCellPointerDown ? (event) => onCellPointerDown(event, placement) : undefined}
+              onClick={onSelectModule ? (event) => {
+                const target = event.target as Element
+                if (!target.closest('button, input, select, textarea, audio, video, .hc-portal-ext-bar')) {
+                  onSelectModule(module.id)
+                }
+              } : undefined}
+              style={{
+                gridColumn: `${(compactCenterCols ? placement.x - minX : placement.x) + 1} / span ${placement.w}`,
+                gridRow: `${placement.y + 1} / span ${placement.h}`,
+                '--hc-span-h': placement.h,
+              } as CSSProperties}>
+              {renderControls?.(placement)}
+              <PortalModuleView
+                {...view}
+                module={module}
+                stream={byId.get(module.id)}
+                presentation={placement.presentation}
+                deferWidget={deferWidget}
+              />
+            </div>
+          )
+        })
+      })()}
     </div>
   )
 }

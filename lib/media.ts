@@ -4,6 +4,7 @@ import { appendCommunityAudit } from './audit'
 import { getSpaceById } from './communities'
 import { id } from './ids'
 import { p } from './paths'
+import { recordMediaAsset } from './sqlite'
 import { withLock } from './store'
 
 // Raster images only. SVG is deliberately not in this set: it can carry script and would
@@ -197,6 +198,23 @@ export async function saveMedia(input: {
   // invite a retry that double-counts. We deliberately do not roll the file back — an
   // orphaned-but-recorded file is worse than a missing audit row, and the file's existence
   // is the source of truth for quota.
+  try {
+    recordMediaAsset({
+      spaceId: input.spaceId,
+      filename: file,
+      sizeBytes: input.bytes.length,
+      spaceMeta: {
+        kind: space.kind,
+        slug: space.slug,
+        name: space.name,
+        visibility: space.visibility,
+        createdAt: space.createdAt,
+      },
+    })
+  } catch (error) {
+    console.warn('[media] sqlite index write failed:', error)
+  }
+
   try {
     await appendCommunityAudit(input.spaceId, {
       actor: input.uploader,

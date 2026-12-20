@@ -16,10 +16,12 @@ import { SiteDiscoveryPanel } from '@/components/SiteDiscoveryPanel'
 import { PluginReviewPanel } from '@/components/PluginReviewPanel'
 import { AnnouncementEditor } from '@/components/AnnouncementEditor'
 import { SiteFeedbackPanel } from '@/components/SiteFeedbackPanel'
+import { SiteGovernancePanel } from '@/components/SiteGovernancePanel'
 import { computeSiteStats } from '@/lib/site-stats'
 import { listDiscoveryAdminRows } from '@/lib/community-discovery'
 import { getAnnouncement } from '@/lib/announcement'
 import { listFeedback } from '@/lib/feedback'
+import { getGovernanceSnapshot } from '@/lib/governance'
 
 /** Site management: invite codes for every site admin, admin editing for the owner. */
 export default async function SiteSettingsPage() {
@@ -27,7 +29,7 @@ export default async function SiteSettingsPage() {
   if (!isSiteAdmin(user)) notFound()
 
   const now = Date.now()
-  const [invites, admins, records, spaces, users, stats, announcement, discoveryRows, feedbackItems] = await Promise.all([
+  const [invites, admins, records, spaces, users, stats, announcement, discoveryRows, feedbackItems, governance] = await Promise.all([
     listSiteInvites(),
     listSiteAdmins(),
     listCommunityPluginRecords(),
@@ -37,6 +39,7 @@ export default async function SiteSettingsPage() {
     getAnnouncement(),
     listDiscoveryAdminRows(),
     listFeedback(),
+    user.siteRole === 'owner' ? getGovernanceSnapshot(50) : Promise.resolve(null),
   ])
   const spaceNames = new Map(spaces.map((space) => [space.id, space.name] as const))
   const userNames = new Map(users.map((entry) => [entry.username, entry.displayName] as const))
@@ -66,6 +69,7 @@ export default async function SiteSettingsPage() {
       </div>
       <h1 className="hc-page-title">站点管理</h1>
       <SiteStatsPanel stats={stats} />
+      {governance ? <SiteGovernancePanel initial={governance} /> : null}
       <SiteDiscoveryPanel initial={discoveryRows} />
       <section className="hc-card">
         <h2 className="hc-section-title">探索页</h2>

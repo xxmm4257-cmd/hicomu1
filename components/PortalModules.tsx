@@ -355,6 +355,7 @@ export function PortalModuleView({
   pluginRuntimes,
   pluginBadges,
   safeMode = false,
+  deferWidget = false,
   discoverableCommunities = [],
 }: {
   space: Space
@@ -371,6 +372,7 @@ export function PortalModuleView({
   pluginRuntimes?: Record<string, SerializedPluginRuntime>
   pluginBadges?: Record<string, number>
   safeMode?: boolean
+  deferWidget?: boolean
   discoverableCommunities?: DiscoverableCommunity[]
 }) {
   const badgeCount = pluginBadges?.[module.plugin.id]
@@ -484,6 +486,8 @@ export function PortalModuleView({
           mode="widget"
           defaultHeight={defaultHeight}
           fixedHeight={fixedHeight}
+          lazy
+          deferActivation={deferWidget}
           libs={rt.libs}
           libSources={rt.libSources}
           embedDomains={rt.embedDomains}
@@ -593,25 +597,32 @@ export function PortalModules({
   safeMode?: boolean
   discoverableCommunities?: DiscoverableCommunity[]
 }) {
+  const AUTO_MOUNT_WIDGET_LIMIT = 3
+  let customWidgetIndex = 0
   return (
     <>
-      {modules.map((module) => (
-        <PortalModuleView
-          key={module.id}
-          space={space}
-          module={module}
-          stream={streams.find((entry) => entry.moduleId === module.id)}
-          basePath={basePath}
-          memberCount={memberCount}
-          owner={owner}
-          blogEnabled={blogEnabled}
-          canWrite={canWrite}
-          pluginRuntimes={pluginRuntimes}
-          pluginBadges={pluginBadges}
-          safeMode={safeMode}
-          discoverableCommunities={discoverableCommunities}
-        />
-      ))}
+      {modules.map((module) => {
+        const isCustomWidget = module.mode === 'widget' && module.plugin.kind === 'community'
+        const deferWidget = isCustomWidget && customWidgetIndex++ >= AUTO_MOUNT_WIDGET_LIMIT
+        return (
+          <PortalModuleView
+            key={module.id}
+            space={space}
+            module={module}
+            stream={streams.find((entry) => entry.moduleId === module.id)}
+            basePath={basePath}
+            memberCount={memberCount}
+            owner={owner}
+            blogEnabled={blogEnabled}
+            canWrite={canWrite}
+            pluginRuntimes={pluginRuntimes}
+            pluginBadges={pluginBadges}
+            safeMode={safeMode}
+            deferWidget={deferWidget}
+            discoverableCommunities={discoverableCommunities}
+          />
+        )
+      })}
     </>
   )
 }

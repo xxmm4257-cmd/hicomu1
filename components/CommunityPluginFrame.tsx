@@ -243,6 +243,8 @@ export default function CommunityPluginFrame({
   hostTheme,
   defaultHeight = 320,
   fixedHeight,
+  lazy,
+  deferActivation = false,
   permissions,
   allowExternalNav = false,
   mockHandler,
@@ -270,6 +272,10 @@ export default function CommunityPluginFrame({
   defaultHeight?: number
   /** Explicit user-configured height (px) that overrides auto-resize for `widget` mode. */
   fixedHeight?: number
+  /** Defer iframe boot until near the viewport (defaults to true for `widget` mode). */
+  lazy?: boolean
+  /** Require an explicit click before booting the iframe (used when a page mounts many widgets). */
+  deferActivation?: boolean
   /** Declared plugin permissions (used to gate `allow-popups` / `hic.ui.open`). */
   permissions?: Permission[]
   /** Explicit override allowing `allow-popups` and `hic.ui.open`. */
@@ -292,6 +298,35 @@ export default function CommunityPluginFrame({
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false)
   const isFullscreen = isCssFullscreen || isNativeFullscreen
   const [bridgeReady, setBridgeReady] = useState(false)
+  const effectiveLazy = lazy ?? mode === 'widget'
+  const [activated, setActivated] = useState<boolean>(() => !deferActivation)
+  const [inView, setInView] = useState<boolean>(() => !effectiveLazy)
+  const shouldBoot = activated && inView
+
+  useEffect(() => {
+    if (!deferActivation) setActivated(true)
+  }, [deferActivation])
+
+  useEffect(() => {
+    if (!effectiveLazy || inView) return
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
+      setInView(true)
+      return
+    }
+    const el = wrapRef.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '240px 0px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [effectiveLazy, inView])
   const [runtimeError, setRuntimeError] = useState<PluginRuntimeErrorInfo | null>(null)
   const [pendingGate, setPendingGate] = useState<PendingActionGate | null>(null)
   const [previewMedia, setPreviewMedia] = useState<{
@@ -327,6 +362,7 @@ export default function CommunityPluginFrame({
   })
 
   useEffect(() => {
+    if (!shouldBoot) return
     if (hasInlineLibs || requestedLibs.length === 0) {
       setFetchedLibSources([])
       return
@@ -346,7 +382,7 @@ export default function CommunityPluginFrame({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasInlineLibs, requestedLibsKey])
+  }, [shouldBoot, hasInlineLibs, requestedLibsKey])
 
   const effectiveLibSources = hasInlineLibs ? libSources! : fetchedLibSources
   const libsReady = effectiveLibSources !== null
@@ -356,7 +392,7 @@ export default function CommunityPluginFrame({
   const embedsKey = (embedDomains ?? []).join(',')
 
   const srcDoc = useMemo(() => {
-    if (!bridgeReady || !libsReady) return ''
+    if (!shouldBoot || !bridgeReady || !libsReady) return ''
     const initialMode = initialThemeModeRef.current
     return buildPluginSrcDoc(html, {
       libSources: effectiveLibSources,
@@ -376,7 +412,7 @@ export default function CommunityPluginFrame({
     })
     // Intentionally exclude instanceConfig & hostTheme: live edits/theme changes push via postMessage without reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridgeReady, libsReady, html, libsKey, embedsKey, initialTheme, mode])
+  }, [shouldBoot, bridgeReady, libsReady, html, libsKey, embedsKey, initialTheme, mode])
 
   // Clear stale runtime error whenever a fresh document is built.
   useEffect(() => {
@@ -989,7 +1025,44 @@ export default function CommunityPluginFrame({
           </button>
         </div>
       ) : null}
-      {(bridgeReady && libsReady) || (mode !== 'backdrop' && mode !== 'skin') ? (
+      {!shouldBoot ? (
+        <div
+          className="hc-card"
+          style={{
+            minHeight: !activated ? '110px' : `${Math.max(120, Math.min(resolvedWidgetHeight, 360))}px`,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '16px',
+            textAlign: 'center',
+            margin: 0,
+          }}
+        >
+          {!activated ? (
+            <>
+              <span className="hc-hint" style={{ margin: 0 }}>
+                为保持页面流畅，插件「{title}」已按需休眠
+              </span>
+              <button
+                type="button"
+                className="hc-button"
+                onClick={() => {
+                  setActivated(true)
+                  setInView(true)
+                }}
+              >
+                点击运行
+              </button>
+            </>
+          ) : (
+            <span className="hc-hint" style={{ margin: 0 }}>
+              滚动到此处自动加载插件「{title}」…
+            </span>
+          )}
+        </div>
+      ) : (bridgeReady && libsReady) || (mode !== 'backdrop' && mode !== 'skin') ? (
         <iframe
           key={frameKey}
           ref={frameRef}

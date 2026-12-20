@@ -82,8 +82,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         tier,
         installed: true,
         enabled: install.enabled,
-        installedVersion: install.version,
-        updatable: install.version !== latestVersion,
+        installedVersion: install.autoUpdate === true ? latestVersion : install.version,
+        updatable: install.autoUpdate !== true && install.version !== latestVersion,
       },
     ]
   })

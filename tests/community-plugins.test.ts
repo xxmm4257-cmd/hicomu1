@@ -20,6 +20,7 @@ import {
   installPlugin,
   loadCommunityManifest,
   loadCommunityPluginRuntime,
+  saveCommunityManifest,
   setPluginEnabled,
   uninstallPlugin,
   upgradePlugin,
@@ -108,11 +109,23 @@ describe('community plugin library', () => {
     expect(await loadCommunityPluginRuntime(other.id, pluginId)).toBeNull()
   })
 
-  it('requires manual upgrades: a newer approved version does not move installs', async () => {
+  it('auto-updates new installs by default while keeping legacy installs pinned', async () => {
     const { originSpaceId } = await submit()
     await reviewCommunityPlugin({ pluginId, action: 'approve', version: '1.0.0', actor: 'alice' })
-    const other = await createCommunity({ owner: 'alice', name: '不自动升级', slug: 'plugin-pinned' })
-    await installPlugin(other.id, pluginId)
+
+    const autoSpace = await createCommunity({ owner: 'alice', name: '自动升级测试', slug: 'plugin-auto-update' })
+    await installPlugin(autoSpace.id, pluginId)
+    expect(
+      (await loadCommunityManifest(autoSpace.id)).plugins.find((entry) => entry.id === pluginId)?.autoUpdate,
+    ).toBe(true)
+
+    // Simulate a legacy production manifest without `autoUpdate`.
+    const legacySpace = await createCommunity({ owner: 'alice', name: '存量兼容测试', slug: 'plugin-legacy-pin' })
+    await installPlugin(legacySpace.id, pluginId)
+    const legacyManifest = await loadCommunityManifest(legacySpace.id)
+    const legacyInstall = legacyManifest.plugins.find((entry) => entry.id === pluginId)!
+    delete legacyInstall.autoUpdate
+    await saveCommunityManifest(legacySpace.id, legacyManifest)
 
     await submitCommunityPlugin({
       actor: 'bob',
@@ -125,12 +138,19 @@ describe('community plugin library', () => {
       permissions: ['members.read'],
       code: `${CODE}<!-- v2 -->`,
     })
-    expect((await getInstalledPlugin(other.id, pluginId))?.plugin.version).toBe('1.0.0')
+    // Pending version must not leak before approval.
+    expect((await getInstalledPlugin(autoSpace.id, pluginId))?.plugin.version).toBe('1.0.0')
+    expect((await getInstalledPlugin(legacySpace.id, pluginId))?.plugin.version).toBe('1.0.0')
 
+    // Once approved, new installs auto-update to 1.1.0 while legacy installs stay pinned on 1.0.0.
     await reviewCommunityPlugin({ pluginId, action: 'approve', version: '1.1.0', actor: 'alice' })
-    expect((await getInstalledPlugin(other.id, pluginId))?.plugin.version).toBe('1.0.0')
-    await upgradePlugin(other.id, pluginId)
-    expect((await getInstalledPlugin(other.id, pluginId))?.plugin.version).toBe('1.1.0')
+    expect((await getInstalledPlugin(autoSpace.id, pluginId))?.plugin.version).toBe('1.1.0')
+    expect((await loadCommunityPluginRuntime(autoSpace.id, pluginId))?.code).toContain('<!-- v2 -->')
+    expect((await getInstalledPlugin(legacySpace.id, pluginId))?.plugin.version).toBe('1.0.0')
+
+    // Manual upgradePlugin moves legacy installs to 1.1.0.
+    await upgradePlugin(legacySpace.id, pluginId)
+    expect((await getInstalledPlugin(legacySpace.id, pluginId))?.plugin.version).toBe('1.1.0')
   })
 
   it('rejects a version, keeps the previous one, and allows a later submission', async () => {

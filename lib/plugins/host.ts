@@ -3,6 +3,7 @@ import { p } from '../paths'
 import { readJsonCached, withLock, writeJsonAtomic } from '../store'
 import { appendCommunityAudit } from '../audit'
 import {
+  effectivePublishTier,
   getCommunityPluginCode,
   getCommunityPluginRecord,
   isRecordAvailableForSpace,
@@ -41,8 +42,10 @@ export async function resolvePlugin(
 }
 
 /**
- * Resolve an install to the exact version it pinned. A missing/unapproved pinned version
- * falls back to the current approved one; a delisted plugin resolves to null.
+ * Resolve an install to its active manifest. Installs with `autoUpdate: true` (the
+ * default for new installs) automatically follow the latest approved version. Legacy
+ * installs without `autoUpdate` stay pinned to `install.version` for production safety,
+ * falling back to the latest approved version only if the pinned one is gone.
  */
 async function resolveInstall(
   install: PluginInstall,
@@ -53,11 +56,23 @@ async function resolveInstall(
   if (official) return official
   const record = preloaded ? preloaded.records.get(install.id) ?? null : await getCommunityPluginRecord(install.id)
   if (!record) return null
+  let space: Space | null = null
   if (spaceId) {
-    const space = preloaded ? preloaded.space : await getSpaceById(spaceId)
+    space = preloaded ? preloaded.space : await getSpaceById(spaceId)
     if (!space || !isRecordAvailableForSpace(record, space)) return null
   }
-  return manifestForVersion(record, install.version) ?? manifestForVersion(record)
+  const tier = effectivePublishTier(record)
+  const publicOnly = tier === 'site' && (!space || record.originSpaceId !== space.id)
+  if (install.autoUpdate === true) {
+    return (
+      manifestForVersion(record, undefined, { publicOnly }) ??
+      manifestForVersion(record, install.version, { publicOnly })
+    )
+  }
+  return (
+    manifestForVersion(record, install.version, { publicOnly }) ??
+    manifestForVersion(record, undefined, { publicOnly })
+  )
 }
 
 export function isJoinPlugin(plugin: PluginManifest): boolean {
@@ -226,7 +241,13 @@ export async function installPlugin(spaceId: string, pluginId: string): Promise<
     let changed = false
     const existing = manifest.plugins.find((item) => item.id === pluginId)
     if (!existing) {
-      const install: PluginInstall = { id: pluginId, version: plugin.version, enabled: true, config: {} }
+      const install: PluginInstall = {
+        id: pluginId,
+        version: plugin.version,
+        enabled: true,
+        config: {},
+        ...(plugin.kind === 'community' ? { autoUpdate: true } : {}),
+      }
       manifest.plugins.push(install)
       changed = true
     } else if (!existing.enabled) {

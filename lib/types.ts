@@ -87,6 +87,12 @@ export interface PluginInstall {
   version: string
   enabled: boolean
   config: Record<string, unknown>
+  /**
+   * When true, automatically follow newly approved versions instead of staying pinned
+   * to `version`. Omitted on legacy installs so existing spaces keep their pinned version
+   * until explicitly upgraded. New installs default to `true`.
+   */
+  autoUpdate?: boolean
 }
 
 export type PortalPreset = 'entry' | 'stream' | 'grid' | 'hc'

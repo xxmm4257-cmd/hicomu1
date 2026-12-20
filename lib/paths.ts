@@ -62,4 +62,6 @@ export const p = {
   avatars: () => path.join(dataDir(), 'avatars'),
   /** User feedback & contact submissions visible to site admins. */
   siteFeedback: () => path.join(dataDir(), 'feedback.json'),
+  /** Structured JSONL execution log for automated governance tasks (owner-only). */
+  governanceLog: () => path.join(dataDir(), 'governance.jsonl'),
 }
