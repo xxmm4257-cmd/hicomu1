@@ -6,10 +6,12 @@ import { PATCH as patchCommunity } from '../app/api/communities/[id]/portal/rout
 import { PATCH as patchHome } from '../app/api/homes/[id]/portal/route'
 import { signSession } from '../lib/auth'
 import { addMember, createCommunity, createHome } from '../lib/communities'
-import { installPlugin, loadCommunityManifest, saveCommunityManifest } from '../lib/plugins/host'
+import { installPlugin, loadCommunityManifest, saveCommunityManifest, setPluginEnabled } from '../lib/plugins/host'
+import { saveAuthorPlugin } from '../lib/community-plugins'
+import { deployPluginToSpace } from '../lib/plugin-deploy'
 import { legacyPortalModules, normalizePortalConfig, resolvePortalModules, savePortalConfig } from '../lib/portal'
 import { createUser } from '../lib/users'
-import { portalLegacySnapshot, publishedPortalView } from '../lib/portal-layout'
+import { portalLegacySnapshot, publishedPortalView, resolvePortalPlacements } from '../lib/portal-layout'
 
 let dir: string
 const header = { id: 'header', pluginId: 'space-header', mode: 'header', limit: 1, config: {} } as const
@@ -189,4 +191,73 @@ it('requires the existing manager or home owner permission to save placements', 
   expect((await patch('homes', home.id, body, 'bob')).status).toBe(404)
   expect((await loadCommunityManifest(space.id)).portal?.layouts).toBeUndefined()
   expect((await loadCommunityManifest(home.id)).portal?.layouts).toBeUndefined()
+})
+
+it('auto-places newly added modules into existing desktop and mobile layouts without unhiding old modules', async () => {
+  const space = await community()
+  await installPlugin(space.id, 'text-block')
+  const base = await savePortalConfig(space.id, { modules: [header, intro] }, 'alice')
+  // Intentionally hide `intro` from both desktop and mobile placements.
+  const init = await patch('communities', space.id, {
+    layoutEdit: { expected: base, layouts: { desktop: [place], mobile: [place] } },
+  })
+  expect(init.status).toBe(200)
+
+  const extra = { id: 'extra-text', pluginId: 'text-block', mode: 'text', limit: 1, config: { text: 'new' } } as const
+  const saved = await savePortalConfig(space.id, { modules: [header, intro, extra] }, 'alice')
+  expect(saved.layouts?.desktop.map((p) => p.moduleId)).toEqual(['header', 'extra-text'])
+  expect(saved.layouts?.mobile.map((p) => p.moduleId)).toEqual(['header', 'extra-text'])
+})
+
+it('deployPluginToSpace places home-widget into existing grid layouts and re-enables disabled installs', async () => {
+  const space = await community()
+  const base = await savePortalConfig(space.id, { modules: [header] }, 'alice')
+  const init = await patch('communities', space.id, {
+    layoutEdit: { expected: base, layouts: { desktop: [place], mobile: [place] } },
+  })
+  expect(init.status).toBe(200)
+
+  const created = await saveAuthorPlugin({
+    spaceId: space.id,
+    actor: 'alice',
+    name: 'Test Widget',
+    description: 'Widget for grid homepage',
+    code: '<div>hello</div>',
+    surfaceKinds: ['home-widget'],
+    permissions: [],
+  })
+
+  await deployPluginToSpace({
+    actor: 'alice',
+    spaceId: space.id,
+    pluginId: created.pluginId,
+    surface: 'home-widget',
+  })
+
+  let manifest = await loadCommunityManifest(space.id)
+  const widgetModule = manifest.portal?.modules.find((m) => m.pluginId === created.pluginId)
+  expect(widgetModule).toBeDefined()
+  expect(manifest.portal?.layouts?.desktop.some((p) => p.moduleId === widgetModule!.id)).toBe(true)
+  expect(manifest.portal?.layouts?.mobile.some((p) => p.moduleId === widgetModule!.id)).toBe(true)
+  const resolved = resolvePortalModules(manifest, [], 'community', new Map([[created.pluginId, created.manifest]]))
+  expect(resolvePortalPlacements(manifest.portal!.layouts!.desktop, resolved).some((item) => item.module.plugin.id === created.pluginId)).toBe(true)
+
+  // Disable plugin and remove its placement, then re-deploy: should re-enable and restore placement.
+  await setPluginEnabled(space.id, created.pluginId, false)
+  const hiddenRes = await patch('communities', space.id, {
+    layoutEdit: { expected: manifest.portal, layouts: { desktop: [place], mobile: [place] } },
+  })
+  expect(hiddenRes.status).toBe(200)
+
+  await deployPluginToSpace({
+    actor: 'alice',
+    spaceId: space.id,
+    pluginId: created.pluginId,
+    surface: 'home-widget',
+  })
+
+  manifest = await loadCommunityManifest(space.id)
+  expect(manifest.plugins.find((p) => p.id === created.pluginId)?.enabled).toBe(true)
+  expect(manifest.portal?.layouts?.desktop.some((p) => p.moduleId === widgetModule!.id)).toBe(true)
+  expect(manifest.portal?.layouts?.mobile.some((p) => p.moduleId === widgetModule!.id)).toBe(true)
 })

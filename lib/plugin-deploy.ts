@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { canAuthorInSpace, defaultConfigFromSchema, resolveCommunityPluginManifest } from './community-plugins'
-import { installPlugin, loadCommunityManifest, upgradePlugin } from './plugins/host'
+import { installPlugin, loadCommunityManifest, setPluginEnabled, upgradePlugin } from './plugins/host'
 import { loadEditablePortal, savePortalConfig } from './portal'
 import { sanitizeSpaceSkin } from './portal-config'
 import { makeModule } from './portal-modules'
@@ -41,12 +41,15 @@ export async function deployPluginToSpace(input: DeployPluginToSpaceInput): Prom
   const plugin = await resolveCommunityPluginManifest(input.pluginId, undefined, input.spaceId)
   if (!plugin) throw new Error('unknown_plugin')
 
-  // Install or upgrade pinned version to latest.
+  // Install or upgrade pinned version to latest, and ensure it is enabled.
   const manifest = await loadCommunityManifest(input.spaceId)
-  const alreadyInstalled = manifest.plugins.some((entry) => entry.id === input.pluginId)
-  if (!alreadyInstalled) {
+  const existingInstall = manifest.plugins.find((entry) => entry.id === input.pluginId)
+  if (!existingInstall) {
     await installPlugin(input.spaceId, input.pluginId)
   } else {
+    if (!existingInstall.enabled) {
+      await setPluginEnabled(input.spaceId, input.pluginId, true)
+    }
     await upgradePlugin(input.spaceId, input.pluginId)
   }
 
@@ -57,9 +60,11 @@ export async function deployPluginToSpace(input: DeployPluginToSpaceInput): Prom
 
   if (input.surface !== 'page') {
     const portal: PortalConfig = await loadEditablePortal(input.spaceId, auth.space.kind)
+    let ensuredModuleId: string | null = null
     if (input.surface === 'home-widget') {
       const existingIdx = portal.modules.findIndex((m) => m.pluginId === input.pluginId)
       if (existingIdx >= 0) {
+        ensuredModuleId = portal.modules[existingIdx].id
         portal.modules[existingIdx] = {
           ...portal.modules[existingIdx],
           mode: 'widget',
@@ -67,9 +72,10 @@ export async function deployPluginToSpace(input: DeployPluginToSpaceInput): Prom
           config: { ...portal.modules[existingIdx].config, ...mergedConfig },
         }
       } else {
+        ensuredModuleId = randomUUID()
         portal.modules.push(
           makeModule({
-            id: randomUUID(),
+            id: ensuredModuleId,
             pluginId: input.pluginId,
             mode: 'widget',
             title: input.title || plugin.name,
@@ -106,7 +112,9 @@ export async function deployPluginToSpace(input: DeployPluginToSpaceInput): Prom
         pluginId: input.pluginId,
       }
     }
-    await savePortalConfig(input.spaceId, portal, input.actor)
+    await savePortalConfig(input.spaceId, portal, input.actor, {
+      ensureInLayouts: ensuredModuleId ? [ensuredModuleId] : undefined,
+    })
   }
 
   const basePath =

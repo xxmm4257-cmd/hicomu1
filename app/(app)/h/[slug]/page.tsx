@@ -64,7 +64,7 @@ export default async function HomePage({
 
   const portal = portalSnapshot(manifest, 'home')
   const published = publishedPortalView(portal, modules)
-  const layouts = portal.layouts
+  const layouts = published.layout === 'grid' ? portal.layouts : undefined
   const runtimeIds = new Set<string>()
   if (!safeMode) {
     for (const m of published.modules) {
@@ -117,7 +117,7 @@ export default async function HomePage({
         {layouts ? (
           <PortalGrid
             space={home}
-            modules={modules}
+            modules={published.modules}
             layouts={layouts}
             streams={streams}
             basePath={basePath}

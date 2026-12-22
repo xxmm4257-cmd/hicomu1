@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { blogCommentCounts, blogExcerpt, listBlogPosts } from './blog'
 import { parsePortalLayouts, portalLegacySnapshot } from './portal-layout'
+import { insertStudioPlacement } from './portal-studio-modules'
 import { likeInfo } from './blog-social'
 import { listContentView } from './content'
 import { listQaQuestions } from './qa'
@@ -67,7 +68,12 @@ function ensureHeaderInstall(manifest: Awaited<ReturnType<typeof loadCommunityMa
   }
 }
 
-export async function savePortalConfig(spaceId: string, raw: unknown, actor: string): Promise<PortalConfig> {
+export async function savePortalConfig(
+  spaceId: string,
+  raw: unknown,
+  actor: string,
+  options?: { ensureInLayouts?: readonly string[] },
+): Promise<PortalConfig> {
   // Full saves predate grid edits; ignore layout data from a stale client.
   const portal = parsePortalConfig(raw && typeof raw === 'object' && !Array.isArray(raw)
     ? { ...raw, layouts: undefined, legacySnapshot: undefined, publishedLayout: undefined }
@@ -86,10 +92,36 @@ export async function savePortalConfig(spaceId: string, raw: unknown, actor: str
     // fixed page head and deliberately excludes the space-header module from its catalog.
     if (space.kind !== 'explore') ensureHeaderInstall(manifest)
     const latest = normalizePortalConfig(manifest.portal)
+    const previousModuleIds = new Set((latest?.modules ?? []).map((module) => module.id))
+    const currentModuleIds = new Set(portal.modules.map((module) => module.id))
+    const newlyAddedIds = portal.modules
+      .filter((module) => !previousModuleIds.has(module.id))
+      .map((module) => module.id)
+    const ensureIds = [
+      ...new Set([
+        ...newlyAddedIds,
+        ...(options?.ensureInLayouts ?? []).filter((id) => currentModuleIds.has(id)),
+      ]),
+    ]
     if (latest?.layouts) {
-      portal.layouts = parsePortalLayouts(latest.layouts, portal.modules, true)
+      let nextLayouts = parsePortalLayouts(latest.layouts, portal.modules, true)
+      for (const moduleId of ensureIds) {
+        nextLayouts = insertStudioPlacement(nextLayouts, 'desktop', moduleId, null)
+        nextLayouts = insertStudioPlacement(nextLayouts, 'mobile', moduleId, null)
+      }
+      portal.layouts = nextLayouts
       portal.legacySnapshot = portalLegacySnapshot(latest)
     } else if (latest?.legacySnapshot) portal.legacySnapshot = latest.legacySnapshot
+    if (portal.legacySnapshot && ensureIds.length > 0) {
+      const snapSet = new Set(portal.legacySnapshot.moduleIds)
+      const missingInSnap = ensureIds.filter((id) => !snapSet.has(id))
+      if (missingInSnap.length > 0) {
+        portal.legacySnapshot = {
+          ...portal.legacySnapshot,
+          moduleIds: [...portal.legacySnapshot.moduleIds, ...missingInSnap],
+        }
+      }
+    }
     if (latest?.publishedLayout) portal.publishedLayout = latest.publishedLayout
     if (!portal.layoutSync && latest?.layoutSync) portal.layoutSync = latest.layoutSync
     manifest.portal = portal
