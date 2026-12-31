@@ -157,6 +157,8 @@ export function BlogEditor({
   initialMedia = [],
   initialVisibility = 'members',
   initialCategory = BLOG_DEFAULT_CATEGORY,
+  initialAnonymous = false,
+  allowAnonymous = false,
   supportsPublic = false,
   membersLabel = '成员可见',
   apiBase = `/api/communities/${spaceId}`,
@@ -174,6 +176,9 @@ export function BlogEditor({
   initialMedia?: string[]
   initialVisibility?: 'author' | 'members' | 'public'
   initialCategory?: string
+  initialAnonymous?: boolean
+  /** Community blogs support switching between 署名 and 佚名 (even when public). */
+  allowAnonymous?: boolean
   supportsPublic?: boolean
   /** What `visibility: 'members'` means for this space (a home has no members). */
   membersLabel?: string
@@ -202,6 +207,7 @@ export function BlogEditor({
     return selected
   })
   const [visibility, setVisibility] = useState<'author' | 'members' | 'public'>(initialVisibility)
+  const [anonymous, setAnonymous] = useState<boolean>(Boolean(initialAnonymous))
   const [category, setCategory] = useState(
     isBlogCategory(initialCategory) ? initialCategory : BLOG_DEFAULT_CATEGORY,
   )
@@ -211,6 +217,11 @@ export function BlogEditor({
   const [busy, setBusy] = useState(false)
   const [imgBusy, setImgBusy] = useState(false)
   const [draftLoaded, setDraftLoaded] = useState(false)
+  const [publishedPrompt, setPublishedPrompt] = useState<{ postId: string; nextHref: string } | null>(
+    null,
+  )
+  const [bottleBusy, setBottleBusy] = useState(false)
+  const [bottleError, setBottleError] = useState('')
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const settingsWrapRef = useRef<HTMLDivElement>(null)
@@ -413,6 +424,7 @@ export function BlogEditor({
           format: 'markdown',
           category,
           visibility,
+          ...(allowAnonymous ? { anonymous } : {}),
         }),
       })
       if (!res.ok) {
@@ -438,7 +450,13 @@ export function BlogEditor({
       }
       if (!editing) saveDraft(spaceId, null)
       const suffix = from === 'home' ? '?from=home' : ''
-      router.push(id ? `${basePath}/blog/${id}${suffix}` : `${basePath}/blog`)
+      const nextHref = id ? `${basePath}/blog/${id}${suffix}` : `${basePath}/blog`
+      if (!editing && id) {
+        setBottleError('')
+        setPublishedPrompt({ postId: id, nextHref })
+        return
+      }
+      router.push(nextHref)
       router.refresh()
     } catch {
       setError('发布失败，请稍后再试')
@@ -446,6 +464,50 @@ export function BlogEditor({
       setBusy(false)
     }
   }
+
+  function finishPublishedPrompt(nextHref: string) {
+    setPublishedPrompt(null)
+    router.push(nextHref)
+    router.refresh()
+  }
+
+  async function chooseDriftBottle(mode: 'anonymous' | 'named') {
+    if (!publishedPrompt || bottleBusy) return
+    setBottleBusy(true)
+    setBottleError('')
+    try {
+      const res = await fetch('/api/blog/drift-bottle', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          spaceId,
+          postId: publishedPrompt.postId,
+          mode,
+        }),
+      })
+      if (!res.ok) {
+        setBottleError('投入失败，你可以稍后再试或直接先看文章')
+        setBottleBusy(false)
+        return
+      }
+      finishPublishedPrompt(publishedPrompt.nextHref)
+    } catch {
+      setBottleError('网络异常，请稍后再试')
+      setBottleBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!publishedPrompt) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !bottleBusy) {
+        event.preventDefault()
+        finishPublishedPrompt(publishedPrompt!.nextHref)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [publishedPrompt, bottleBusy])
 
   const visibilityText =
     visibility === 'author'
@@ -511,6 +573,20 @@ export function BlogEditor({
                     ) : null}
                   </select>
                 </div>
+
+                {allowAnonymous ? (
+                  <div className="hc-ed-pop-field">
+                    <label htmlFor="hc-ed-anon-select">署名方式</label>
+                    <select
+                      id="hc-ed-anon-select"
+                      value={anonymous ? 'anon' : 'signed'}
+                      onChange={(event) => setAnonymous(event.target.value === 'anon')}
+                    >
+                      <option value="signed">署名（展示昵称与头像）</option>
+                      <option value="anon">佚名（对外隐藏身份，自己仍可编辑与管理批注）</option>
+                    </select>
+                  </div>
+                ) : null}
 
                 <div className="hc-ed-pop-field">
                   <label htmlFor="hc-ed-cat-select">分类话题</label>
@@ -729,6 +805,62 @@ export function BlogEditor({
           </aside>
         ) : null}
       </div>
+
+      {publishedPrompt ? (
+        <div
+          className="hc-bottle-modal-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (!bottleBusy) finishPublishedPrompt(publishedPrompt.nextHref)
+          }}
+        >
+          <div
+            className="hc-bottle-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hc-bottle-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="hc-bottle-modal-title" className="hc-bottle-modal-title">
+              文章已发布
+            </h2>
+            <p className="hc-bottle-modal-desc">
+              顺手放进文章漂流瓶吗？（不公开在广场，但可能会被别人随手翻到）
+            </p>
+            {bottleError ? (
+              <p className="hc-bottle-modal-err" role="alert">
+                {bottleError}
+              </p>
+            ) : null}
+            <div className="hc-bottle-modal-actions">
+              <button
+                type="button"
+                className="hc-bottle-modal-btn is-primary"
+                disabled={bottleBusy}
+                onClick={() => void chooseDriftBottle('anonymous')}
+              >
+                匿名投入漂流瓶
+              </button>
+              <button
+                type="button"
+                className="hc-bottle-modal-btn"
+                disabled={bottleBusy}
+                onClick={() => void chooseDriftBottle('named')}
+              >
+                署名投入漂流瓶
+              </button>
+              <button
+                type="button"
+                className="hc-bottle-modal-btn is-ghost"
+                disabled={bottleBusy}
+                onClick={() => finishPublishedPrompt(publishedPrompt.nextHref)}
+              >
+                暂不投入
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

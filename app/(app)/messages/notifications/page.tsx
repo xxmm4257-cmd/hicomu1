@@ -1,13 +1,13 @@
 import { redirect } from 'next/navigation'
 import { optionalUser } from '@/lib/session'
-import { listNotifications } from '@/lib/notifications'
+import { listEchoFeed } from '@/lib/stay'
 import { BackLink } from '@/components/BackLink'
 import { NotificationCenter } from '@/components/NotificationCenter'
 
 export default async function NotificationsPage() {
   const user = await optionalUser()
   if (!user) redirect('/communities')
-  const notifications = await listNotifications(user.username)
+  const { events, companionText } = await listEchoFeed(user.username)
 
   return (
     <section className="hc-notif-pane">
@@ -18,7 +18,7 @@ export default async function NotificationsPage() {
         <h1 className="hc-dm-title">通知中心</h1>
       </header>
       <div className="hc-notif-pane-body">
-        <NotificationCenter initial={notifications} />
+        <NotificationCenter initialEvents={events} initialCompanionText={companionText} />
       </div>
     </section>
   )

@@ -3,7 +3,7 @@ import { listThreads } from './dm'
 import { listAnonThreads } from './anon-dm'
 import { lastChatMessage, unreadCount, unreadMentions } from './chat'
 import { getChatPrefs } from './chat-prefs'
-import { formatNotificationPreview, getNotificationSummary } from './notifications'
+import { getEchoInboxSummary } from './stay'
 import { loadUsers } from './users'
 
 /**
@@ -109,12 +109,12 @@ export function sortConversations(list: Conversation[]): Conversation[] {
 }
 
 export async function listInbox(username: string): Promise<Conversation[]> {
-  const [threads, anonThreads, communities, prefs, notifSummary, usersList] = await Promise.all([
+  const [threads, anonThreads, communities, prefs, echoSummary, usersList] = await Promise.all([
     listThreads(username),
     listAnonThreads(username),
     listCommunitiesForUser(username),
     getChatPrefs(username),
-    getNotificationSummary(username),
+    getEchoInboxSummary(username),
     loadUsers(),
   ])
   const userByName = new Map(usersList.map((u) => [u.username, u] as const))
@@ -126,12 +126,12 @@ export async function listInbox(username: string): Promise<Conversation[]> {
       kind: 'notifications',
       id: 'notifications',
       title: '通知中心',
-      avatarColor: '#f59e0b',
+      avatarColor: '#5C6F84',
       avatarImage: null,
-      lastBody: notifSummary.latest ? formatNotificationPreview(notifSummary.latest) : '暂无博客互动通知',
+      lastBody: echoSummary.latestPreview || '暂时很安静',
       lastFrom: '',
-      lastAt: notifSummary.latest?.createdAt ?? 0,
-      unread: notifSummary.unread,
+      lastAt: echoSummary.latestAt,
+      unread: echoSummary.unread,
       pinned: pinned.has('notifications'),
       muted: muted.has('notifications'),
     },

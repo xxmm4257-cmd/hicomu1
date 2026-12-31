@@ -19,6 +19,8 @@ export function QaAskForm({
 }) {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [usePoll, setUsePoll] = useState(false)
+  const [pollOptions, setPollOptions] = useState<string[]>(['', ''])
   const [anonymous, setAnonymous] = useState(false)
   const [category, setCategory] = useState(QA_DEFAULT_CATEGORY)
   const [media, setMedia] = useState<string[]>([])
@@ -27,21 +29,33 @@ export function QaAskForm({
   const [busy, setBusy] = useState(false)
   const router = useRouter()
 
+  const validPollOptions = usePoll
+    ? pollOptions.map((opt) => opt.trim()).filter(Boolean)
+    : []
+  const pollReady = !usePoll || validPollOptions.length >= 2
+  const canSubmit = Boolean(title.trim()) && pollReady
+
   async function submit() {
-    if (busy || !title.trim() || !body.trim()) return
+    if (busy || !canSubmit) return
+    if (!pollReady) {
+      setError('预制选项至少填写 2 项')
+      return
+    }
     setError('')
     setBusy(true)
     try {
+      const effectiveBody = body.trim() || title.trim()
       const res = await fetch(`/api/communities/${spaceId}/content/qa`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           title,
-          body,
+          body: effectiveBody,
           anonymous,
           category,
           media,
-          visibility: shared && !anonymous ? 'public' : 'members',
+          visibility: shared ? 'public' : 'members',
+          ...(usePoll && validPollOptions.length >= 2 ? { pollOptions: validPollOptions } : {}),
         }),
       })
       if (!res.ok) {
@@ -73,9 +87,63 @@ export function QaAskForm({
         className="hc-qa-ask-body"
         value={body}
         onChange={(event) => setBody(event.target.value)}
-        placeholder="背景、已经试过什么……"
+        placeholder="补充背景或细节（选填）…"
         aria-label="补充"
       />
+
+      <div className="hc-qa-poll-builder">
+        <label className="hc-checkbox">
+          <input
+            type="checkbox"
+            checked={usePoll}
+            onChange={(event) => setUsePoll(event.target.checked)}
+          />
+          <span>附带预制选项（2–4 个，点一下就能参与）</span>
+        </label>
+        {usePoll ? (
+          <div className="hc-qa-poll-builder-list">
+            {pollOptions.map((opt, idx) => (
+              <div key={idx} className="hc-qa-poll-builder-row">
+                <input
+                  type="text"
+                  className="hc-input"
+                  maxLength={40}
+                  value={opt}
+                  placeholder={`选项 ${idx + 1}`}
+                  aria-label={`选项 ${idx + 1}`}
+                  onChange={(event) =>
+                    setPollOptions((prev) =>
+                      prev.map((item, i) => (i === idx ? event.target.value : item)),
+                    )
+                  }
+                />
+                {pollOptions.length > 2 ? (
+                  <button
+                    type="button"
+                    className="hc-text-button"
+                    onClick={() =>
+                      setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                  >
+                    删
+                  </button>
+                ) : null}
+              </div>
+            ))}
+            {pollOptions.length < 4 ? (
+              <button
+                type="button"
+                className="hc-text-button"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => setPollOptions((prev) => [...prev, ''])}
+              >
+                + 加一个选项
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
       <ImageUploader spaceId={spaceId} media={media} onChange={setMedia} />
       <div className="hc-qa-form-actions">
         <label className="hc-qa-form-category">
@@ -90,11 +158,7 @@ export function QaAskForm({
           <input
             type="checkbox"
             checked={anonymous}
-            onChange={(event) => {
-              const next = event.target.checked
-              setAnonymous(next)
-              if (next) setShared(false)
-            }}
+            onChange={(event) => setAnonymous(event.target.checked)}
           />
           匿名提问
         </label>
@@ -103,7 +167,6 @@ export function QaAskForm({
             <input
               type="checkbox"
               checked={shared}
-              disabled={anonymous}
               onChange={(event) => setShared(event.target.checked)}
             />
             公开到探索
@@ -113,7 +176,7 @@ export function QaAskForm({
           className="hc-qa-submit"
           type="button"
           onClick={submit}
-          disabled={busy || !title.trim() || !body.trim()}
+          disabled={busy || !canSubmit}
         >
           {busy ? '发布中…' : '发布问题'}
         </button>

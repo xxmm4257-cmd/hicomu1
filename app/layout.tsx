@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { GlobalRouteTransition } from '@/components/GlobalRouteTransition'
 
 export const metadata: Metadata = {
   title: 'HiComu',
@@ -24,7 +25,23 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <head>
+        {/* Unicode-range chunked open-source handwritten & editorial serif webfonts (graceful local fallbacks) */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;500;600;700&family=Zhi+Mang+Xing&display=swap"
+        />
+      </head>
+      <body>
+        <GlobalRouteTransition />
+        {children}
+      </body>
     </html>
   )
 }

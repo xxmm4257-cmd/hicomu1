@@ -241,7 +241,7 @@ export function SpaceAppearance({
         />
       </label>
       <label className="hc-field">
-        简介
+        {kind === 'home' ? '个性签名' : '简介'}
         <textarea
           className="hc-textarea"
           value={intro}
@@ -254,7 +254,7 @@ export function SpaceAppearance({
             kind === 'explore'
               ? '一两句话介绍探索页'
               : kind === 'home'
-                ? '一两句话介绍你的家'
+                ? '写一句签名，与「编辑资料」里的个性签名同步'
                 : '一两句话介绍这个社区'
           }
           rows={3}

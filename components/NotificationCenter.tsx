@@ -1,97 +1,146 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
-import type { NotificationView } from '@/lib/notifications'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { EchoEventView } from '@/lib/stay'
 import { Avatar } from './Avatar'
 
-function relTime(ts: number): string {
-  if (!ts) return ''
-  const diff = Date.now() - ts
-  const minute = 60_000
-  const hour = 3_600_000
-  const day = 86_400_000
-  if (diff < minute) return '刚刚'
-  if (diff < hour) return `${Math.floor(diff / minute)} 分钟前`
-  if (diff < day) return `${Math.floor(diff / hour)} 小时前`
-  if (diff < 30 * day) return `${Math.floor(diff / day)} 天前`
-  return new Date(ts).toLocaleDateString()
+type FilterTab = 'all' | 'note' | 'stay'
+
+function EchoGlyph({ kind }: { kind: EchoEventView['kind'] }) {
+  if (kind === 'star_echo') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m12 3 2.6 5.3 5.9.9-4.3 4.2 1 5.9L12 16.5l-5.2 2.8 1-5.9-4.3-4.2 5.9-.9Z" />
+      </svg>
+    )
+  }
+  if (kind === 'late_night') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+      </svg>
+    )
+  }
+  if (kind === 'revisit') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+      </svg>
+    )
+  }
+  if (kind === 'deep_stay') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+    )
+  }
+  // Anonymous note icon
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </svg>
+  )
 }
 
-type FilterKind = 'all' | 'blog_comment' | 'blog_like'
+function isStayOrStar(kind: EchoEventView['kind']): boolean {
+  return kind === 'deep_stay' || kind === 'revisit' || kind === 'late_night' || kind === 'star_echo'
+}
 
-export function NotificationCenter({ initial }: { initial: NotificationView[] }) {
-  const [items, setItems] = useState<NotificationView[]>(initial)
-  const [filter, setFilter] = useState<FilterKind>('all')
-  const [busy, setBusy] = useState(false)
+function kindTag(kind: EchoEventView['kind']): string {
+  if (kind === 'note') return '纸条'
+  if (kind === 'star_echo') return '回音'
+  return '久留'
+}
 
+/**
+ * Quiet "回响" Notification Center:
+ * - Silently marks released unread echoes as read on open (no red badge / KPI anxiety).
+ * - Optional calm companion duration card when cumulative stay >= 5 minutes.
+ * - Paper-styled light event cards for notes, delayed stays, and reserved star echoes.
+ */
+export function NotificationCenter({
+  initialEvents,
+  initialCompanionText,
+}: {
+  initialEvents: EchoEventView[]
+  initialCompanionText: string | null
+}) {
+  const [events, setEvents] = useState<EchoEventView[]>(initialEvents)
+  const [companionText, setCompanionText] = useState<string | null>(initialCompanionText)
+  const [filter, setFilter] = useState<FilterTab>('all')
+  const markedOnceRef = useRef(false)
+
+  // Silently mark all currently visible unread echoes as read upon entering the page.
+  useEffect(() => {
+    if (markedOnceRef.current) return
+    const hasUnread = initialEvents.some((item) => item.readAt === null)
+    if (!hasUnread) return
+    markedOnceRef.current = true
+    const now = Date.now()
+    void fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (!res.ok) return
+        setEvents((prev) =>
+          prev.map((item) => (item.readAt === null ? { ...item, readAt: now } : item)),
+        )
+      })
+      .catch(() => {})
+  }, [initialEvents])
+
+  // Gentle periodic refresh while viewing Notification Center.
   useEffect(() => {
     let active = true
     async function refresh() {
       try {
-        const res = await fetch('/api/notifications')
+        const res = await fetch('/api/notifications', { cache: 'no-store' })
         if (!res.ok || !active) return
-        const data = (await res.json()) as { notifications?: NotificationView[] }
-        if (Array.isArray(data.notifications) && active) {
-          setItems(data.notifications)
+        const data = (await res.json()) as {
+          events?: EchoEventView[]
+          companionText?: string | null
+        }
+        if (Array.isArray(data.events) && active) {
+          setEvents(data.events)
+          if (data.companionText !== undefined) setCompanionText(data.companionText)
         }
       } catch {
-        // Ignore transient network errors; next poll retries.
+        // Ignore transient network errors.
       }
     }
-    const timer = setInterval(() => void refresh(), 4000)
+    const timer = window.setInterval(() => void refresh(), 8000)
     return () => {
       active = false
-      clearInterval(timer)
+      window.clearInterval(timer)
     }
   }, [])
 
-  const unreadCount = useMemo(
-    () => items.reduce((sum, item) => (item.readAt === null ? sum + 1 : sum), 0),
-    [items],
-  )
-
   const filtered = useMemo(() => {
-    if (filter === 'all') return items
-    return items.filter((item) => item.kind === filter)
-  }, [items, filter])
-
-  function markOneRead(item: NotificationView) {
-    if (item.readAt !== null) return
-    const now = Date.now()
-    setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, readAt: now } : entry)))
-    void fetch('/api/notifications/read', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ids: [item.id] }),
-      keepalive: true,
-    }).catch(() => {})
-  }
-
-  async function markAllRead() {
-    if (busy || unreadCount === 0) return
-    setBusy(true)
-    const now = Date.now()
-    const snapshot = items
-    setItems((prev) => prev.map((entry) => (entry.readAt === null ? { ...entry, readAt: now } : entry)))
-    try {
-      const res = await fetch('/api/notifications/read', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-      if (!res.ok) setItems(snapshot)
-    } catch {
-      setItems(snapshot)
-    } finally {
-      setBusy(false)
-    }
-  }
+    if (filter === 'all') return events
+    if (filter === 'note') return events.filter((e) => e.kind === 'note')
+    return events.filter((e) => isStayOrStar(e.kind))
+  }, [events, filter])
 
   return (
-    <div className="hc-notif-wrap">
+    <div className="hc-notif-wrap hc-echo-wrap">
+      {/* Low-frequency companion duration card (shown only when >= 5 min total stay) */}
+      {companionText ? (
+        <aside className="hc-echo-companion-card" aria-label="陪伴时长">
+          <p className="hc-echo-companion-text">{companionText}</p>
+        </aside>
+      ) : null}
+
       <div className="hc-notif-toolbar">
-        <div className="hc-notif-filters" role="tablist" aria-label="通知筛选">
+        <div className="hc-notif-filters" role="tablist" aria-label="回响筛选">
           <button
             type="button"
             role="tab"
@@ -104,89 +153,104 @@ export function NotificationCenter({ initial }: { initial: NotificationView[] })
           <button
             type="button"
             role="tab"
-            aria-selected={filter === 'blog_comment'}
-            className={filter === 'blog_comment' ? 'hc-notif-tab is-active' : 'hc-notif-tab'}
-            onClick={() => setFilter('blog_comment')}
+            aria-selected={filter === 'note'}
+            className={filter === 'note' ? 'hc-notif-tab is-active' : 'hc-notif-tab'}
+            onClick={() => setFilter('note')}
           >
-            评论
+            纸条
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={filter === 'blog_like'}
-            className={filter === 'blog_like' ? 'hc-notif-tab is-active' : 'hc-notif-tab'}
-            onClick={() => setFilter('blog_like')}
+            aria-selected={filter === 'stay'}
+            className={filter === 'stay' ? 'hc-notif-tab is-active' : 'hc-notif-tab'}
+            onClick={() => setFilter('stay')}
           >
-            点赞
+            久留
           </button>
         </div>
-        {unreadCount > 0 ? (
-          <button
-            type="button"
-            className="hc-text-button hc-notif-read-all"
-            disabled={busy}
-            onClick={markAllRead}
-          >
-            全部已读 ({unreadCount})
-          </button>
-        ) : null}
       </div>
 
       {filtered.length === 0 ? (
-        <div className="hc-empty">
-          <p>
-            {filter === 'all'
-              ? '暂时没有新通知。'
-              : filter === 'blog_comment'
-                ? '暂时没有评论通知。'
-                : '暂时没有点赞通知。'}
-          </p>
+        <div className="hc-echo-empty">
+          <p>暂时很安静，有人停下来时这里会留个记号。</p>
         </div>
       ) : (
-        <div className="hc-list hc-notif-list">
+        <div className="hc-echo-list">
           {filtered.map((item) => {
-            const unread = item.readAt === null
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className={unread ? 'hc-list-row hc-notif-row is-unread' : 'hc-list-row hc-notif-row'}
-                onClick={() => markOneRead(item)}
-              >
-                <span className="hc-notif-avatar-wrap">
-                  <Avatar
-                    name={item.actorName}
-                    color={item.actorAvatarColor}
-                    image={item.actorAvatarImage}
-                    size={40}
-                  />
-                  <span
-                    className={
-                      item.kind === 'blog_like' ? 'hc-notif-kind is-like' : 'hc-notif-kind is-comment'
-                    }
-                    aria-hidden="true"
-                  >
-                    {item.kind === 'blog_like' ? '♥' : '评'}
-                  </span>
+            const isNote = item.kind === 'note'
+            const cardBody = (
+              <>
+                <span className="hc-echo-icon-slot">
+                  {isNote && !item.isAnonymous && item.actorName ? (
+                    <Avatar
+                      name={item.actorName}
+                      color={item.actorAvatarColor ?? '#5C6F84'}
+                      image={item.actorAvatarImage ?? null}
+                      size={36}
+                    />
+                  ) : (
+                    <span className="hc-echo-glyph-box">
+                      <EchoGlyph kind={item.kind} />
+                    </span>
+                  )}
                 </span>
-                <span className="hc-list-main hc-notif-main">
-                  <span className="hc-notif-title">
-                    <strong>{item.actorName}</strong>{' '}
-                    {item.kind === 'blog_like' ? '赞了你的文章' : '评论了你的文章'}《{item.postTitle}》
-                  </span>
-                  {item.kind === 'blog_comment' && item.commentExcerpt ? (
-                    <span className="hc-notif-excerpt">“{item.commentExcerpt}”</span>
-                  ) : null}
-                  <span className="hc-notif-meta">
-                    <span>{item.spaceName}</span>
+
+                <span className="hc-echo-main">
+                  {isNote ? (
+                    <>
+                      <span className="hc-echo-title">
+                        {item.isAnonymous ? (
+                          <strong>一张未署名的纸条</strong>
+                        ) : item.noteSubKind === 'blog_like' ? (
+                          <>
+                            <strong>{item.actorName}</strong> 赞了《{item.targetTitle}》
+                          </>
+                        ) : item.noteSubKind === 'blog_comment' ? (
+                          <>
+                            <strong>{item.actorName}</strong> 评论了《{item.targetTitle}》
+                          </>
+                        ) : (
+                          <>
+                            <strong>{item.actorName}</strong> 在《{item.targetTitle}》留了张纸条
+                          </>
+                        )}
+                      </span>
+                      {item.excerpt ? (
+                        <span className="hc-echo-excerpt">“{item.excerpt}”</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="hc-echo-title">{item.message}</span>
+                  )}
+
+                  <span className="hc-echo-meta">
+                    <span className="hc-echo-tag">{kindTag(item.kind)}</span>
+                    {item.spaceName ? (
+                      <>
+                        <span>·</span>
+                        <span>{item.spaceName}</span>
+                      </>
+                    ) : null}
                     <span>·</span>
-                    <time dateTime={new Date(item.createdAt).toISOString()} suppressHydrationWarning>
-                      {relTime(item.createdAt)}
-                    </time>
+                    <span>{item.fuzzyTime}</span>
                   </span>
                 </span>
-                {unread ? <span className="hc-notif-dot" aria-label="未读" /> : null}
-              </Link>
+              </>
+            )
+
+            if (isNote && item.targetHref) {
+              return (
+                <Link key={item.id} href={item.targetHref} className="hc-echo-card is-link">
+                  {cardBody}
+                </Link>
+              )
+            }
+
+            return (
+              <div key={item.id} className="hc-echo-card">
+                {cardBody}
+              </div>
             )
           })}
         </div>

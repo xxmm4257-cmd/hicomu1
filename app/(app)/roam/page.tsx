@@ -8,17 +8,21 @@ export default async function RoamPage() {
   const { card, totalPool } = await pickNextRoamHome({ viewer: user })
 
   return (
-    <section className="hc-roam-page">
-      <div className="hc-page-head hc-roam-head">
-        <BackLink fallback="/explore" label="探索" />
-        <h1 className="hc-page-title">随机串门</h1>
+    <div className="hc-book-explore hc-book-roam">
+      <div className="hc-book-stage">
+        <div className="hc-book-subpage-top">
+          <BackLink fallback="/explore" label="探索" />
+          <span className="hc-book-subpage-title">随手翻一页 · 串门</span>
+        </div>
+        <div className="hc-book-roam-body">
+          <DoorstepView
+            initialCard={card}
+            mode="roam"
+            userTags={user.tags ?? []}
+            totalPool={totalPool}
+          />
+        </div>
       </div>
-      <DoorstepView
-        initialCard={card}
-        mode="roam"
-        userTags={user.tags ?? []}
-        totalPool={totalPool}
-      />
-    </section>
+    </div>
   )
 }

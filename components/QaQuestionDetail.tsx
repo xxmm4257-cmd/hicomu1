@@ -7,9 +7,11 @@ import { canViewContent } from '@/lib/visibility'
 import { qaCategoryLabel } from '@/lib/qa-categories'
 import { formatFullTime, formatShortTime } from '@/lib/format-time'
 import { isQuestionFollowed } from '@/lib/qa-social'
+import { getQaPollState } from '@/lib/qa-polls'
 import { QaActions } from './QaActions'
 import { QaAnswerForm } from './QaAnswerForm'
 import { QaFollowButton } from './QaFollowButton'
+import { QaPollCard } from './QaPollCard'
 import { BackLink } from './BackLink'
 import { Avatar } from './Avatar'
 import { ContentAddonList } from './ContentAddonList'
@@ -62,6 +64,15 @@ export async function QaQuestionDetail({
     membership && viewer
       ? await isQuestionFollowed(community.id, question.id, viewer.username)
       : false
+  const pollState =
+    question.pollOptions && question.pollOptions.length >= 2
+      ? await getQaPollState({
+          spaceId: community.id,
+          questionId: question.id,
+          options: question.pollOptions,
+          viewerUsername: viewer?.username ?? null,
+        })
+      : null
 
   const titleText = view.title ?? ''
   const bodyText = view.body ?? ''
@@ -101,6 +112,15 @@ export async function QaQuestionDetail({
           <p className="hc-qa-detail-q-text">{view.title ?? '（无标题）'}</p>
           {bodyRest && bodyRest !== titleText ? (
             <p className="hc-qa-detail-q-body">{bodyRest}</p>
+          ) : null}
+          {pollState ? (
+            <QaPollCard
+              spaceId={community.id}
+              questionId={view.id}
+              initial={pollState}
+              signedIn={Boolean(viewer)}
+              canReply={Boolean(membership && viewer)}
+            />
           ) : null}
           {images(view.media).length > 0 ? (
             <div className="hc-post-media">

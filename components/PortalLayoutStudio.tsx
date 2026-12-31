@@ -1209,9 +1209,17 @@ export function PortalLayoutStudio({
       {/* Unified single-row workbench topbar */}
       <header className="hc-card hc-studio-topbar" aria-label="装扮工作台工具栏">
         <div className="hc-studio-topbar-group hc-studio-topbar-left">
-          <Link className="hc-studio-back-link" href={backHref ?? basePath}>
+          <button
+            type="button"
+            className="hc-studio-back-link"
+            onClick={() => {
+              const target = backHref ?? basePath
+              // Replace instead of push so pressing Back from the home/space never loops back into the studio.
+              router.replace(target)
+            }}
+          >
             ← {backLabel}
-          </Link>
+          </button>
           <span className="hc-studio-topbar-sep" aria-hidden="true" />
           <SpaceAppearance space={space} apiBase={apiBase} inline />
           <button
@@ -1230,10 +1238,29 @@ export function PortalLayoutStudio({
             </svg>
           </button>
 
+          <button
+            type="button"
+            data-layer-trigger="layers"
+            className={`hc-layer-tab${layerPanel === 'layers' ? ' hc-layer-tab-active' : ''}`}
+            aria-expanded={layerPanel === 'layers'}
+            onClick={() => {
+              setMoreMenuOpen(false)
+              setLayerPanel((cur) => (cur === 'layers' ? 'none' : 'layers'))
+            }}
+          >
+            动态层与彩蛋
+            {activeLayerCount > 0 ? (
+              <span className="hc-studio-tab-badge hc-tabular">{activeLayerCount}</span>
+            ) : null}
+            <svg className="hc-layer-tab-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="m2.5 4.5 3.5 3 3.5-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
           <div className="hc-studio-more-wrap" ref={moreMenuRef}>
             <button
               type="button"
-              className={`hc-layer-tab${moreMenuOpen || layerPanel === 'layers' || activePreset ? ' hc-layer-tab-active' : ''}`}
+              className={`hc-layer-tab${moreMenuOpen || activePreset ? ' hc-layer-tab-active' : ''}`}
               aria-expanded={moreMenuOpen}
               onClick={() => setMoreMenuOpen((open) => !open)}
             >
@@ -1325,33 +1352,19 @@ export function PortalLayoutStudio({
                   </div>
                 </div>
 
-                <div className="hc-studio-more-divider" />
-
-                <button
-                  type="button"
-                  data-layer-trigger="layers"
-                  className="hc-studio-more-item"
-                  onClick={() => {
-                    setMoreMenuOpen(false)
-                    setLayerPanel((cur) => (cur === 'layers' ? 'none' : 'layers'))
-                  }}
-                >
-                  <span>动态层与彩蛋</span>
-                  <span className="hc-studio-more-meta">
-                    {activeLayerCount > 0 ? `已开 ${activeLayerCount}` : '设置 →'}
-                  </span>
-                </button>
-
                 {kind === 'community' ? (
-                  <a
-                    className="hc-studio-more-item"
-                    href={`/api/communities/${space.id}/template`}
-                    download
-                    onClick={() => setMoreMenuOpen(false)}
-                  >
-                    <span>导出结构文件（模板）</span>
-                    <span className="hc-studio-more-meta">JSON</span>
-                  </a>
+                  <>
+                    <div className="hc-studio-more-divider" />
+                    <a
+                      className="hc-studio-more-item"
+                      href={`/api/communities/${space.id}/template`}
+                      download
+                      onClick={() => setMoreMenuOpen(false)}
+                    >
+                      <span>导出结构文件（模板）</span>
+                      <span className="hc-studio-more-meta">JSON</span>
+                    </a>
+                  </>
                 ) : null}
               </div>
             ) : null}

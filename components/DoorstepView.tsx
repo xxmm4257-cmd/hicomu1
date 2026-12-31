@@ -223,7 +223,14 @@ export function DoorstepView({
         <div className="hc-doorstep-foot">
           <div className="hc-doorstep-foot-left">
             {card.canEnter ? (
-              <Link className="hc-button hc-doorstep-cta" href={enterHref}>
+              <Link
+                className="hc-button hc-doorstep-cta"
+                href={enterHref}
+                data-world-kind="home"
+                data-world-name={card.homeName}
+                data-world-icon={card.avatarImage ?? ''}
+                data-world-color={card.avatarColor}
+              >
                 进家看看 →
               </Link>
             ) : null}

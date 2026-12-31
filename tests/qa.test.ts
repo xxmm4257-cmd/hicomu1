@@ -229,7 +229,7 @@ describe('Q&A plugin', () => {
     expect(await listQaQuestions({ community, viewer: alice, membership: owner })).toHaveLength(1)
   })
 
-  it('never makes an anonymous question public', async () => {
+  it('allows anonymous questions to be published publicly to Explore with optional body and zero author leak', async () => {
     const community = await createCommunity({
       owner: 'alice',
       name: 'Public QA',
@@ -242,11 +242,13 @@ describe('Q&A plugin', () => {
       community,
       plugin,
       author: bob,
-      title: '公开问题',
-      body: 'body',
+      title: '公开匿名问题（无需填补充）',
+      body: '',
       anonymous: true,
       visibility: 'public',
     })
-    expect(question.visibility).toBe('members')
+    expect(question.visibility).toBe('public')
+    expect(question.anonymous).toBe(true)
+    expect(question.body).toBe('公开匿名问题（无需填补充）')
   })
 })

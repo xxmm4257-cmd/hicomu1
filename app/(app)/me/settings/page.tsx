@@ -16,11 +16,13 @@ export default async function SettingsPage() {
       </div>
       <h1 className="hc-page-title">设置</h1>
       {isSiteAdmin(user) ? (
-        <Link className="hc-list-row" href="/me/settings/site">
-          <span className="hc-list-main">站点管理</span>
-          <span className="hc-hint">数据、公告、邀请码与管理员</span>
-          <span className="hc-list-arrow" aria-hidden="true">→</span>
-        </Link>
+        <div className="hc-list">
+          <Link className="hc-list-row" href="/me/settings/site">
+            <span className="hc-list-main">站点管理</span>
+            <span className="hc-hint">数据、公告、邀请码与管理员</span>
+            <span className="hc-list-arrow" aria-hidden="true">→</span>
+          </Link>
+        </div>
       ) : null}
       <AppearanceForm initial={prefs} />
     </section>

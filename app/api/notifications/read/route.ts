@@ -1,6 +1,6 @@
 import { apiError, assertSameOrigin, json } from '../../../../lib/http'
 import { requireUserFromRequest } from '../../../../lib/session'
-import { markNotificationsRead } from '../../../../lib/notifications'
+import { markAllEchoesRead } from '../../../../lib/stay'
 
 export async function POST(request: Request) {
   try {
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const unread = await markNotificationsRead(user.username, ids)
+    const unread = await markAllEchoesRead(user.username, ids)
     return json({ ok: true, unread })
   } catch {
     return apiError('internal_error', '操作失败', 500)

@@ -34,6 +34,8 @@ export interface ExploreItem {
   authorName: string
   authorColor: string
   authorImage: string | null
+  /** True for "佚名公开" community blogs so cards never expose an author avatar/identity. */
+  anonymous?: boolean
   /** Where a reader opens this item inside Explore (dual-entry). */
   href: string
   /** Original community URL for this item or its community home. */
@@ -117,7 +119,7 @@ export async function listPublicExplore(
       const qaAnswerCounts = new Map<string, number>()
       if (plugin.id === 'qa') {
         for (const row of content) {
-          if (row.parentId && !row.hiddenAt && row.visibility === 'public' && !row.anonymous) {
+          if (row.parentId && !row.hiddenAt && row.visibility === 'public') {
             qaAnswerCounts.set(row.parentId, (qaAnswerCounts.get(row.parentId) ?? 0) + 1)
           }
         }
@@ -126,12 +128,17 @@ export async function listPublicExplore(
         // A Q&A answer is public only because its question is; listing it separately
         // would surface a reply without the question it belongs to.
         if (item.parentId) continue
-        if (item.visibility !== 'public' || item.hiddenAt !== null || item.anonymous) {
+        if (item.visibility !== 'public' || item.hiddenAt !== null) {
           continue
         }
-        const author = await findUser(item.authorUsername)
         const isBlog = plugin.id === 'blog'
         const isQa = plugin.id === 'qa'
+        // Community blogs ("佚名公开") and Q&A ("匿名提问公开") may surface publicly without
+        // exposing author identity; feed anonymous posts stay strictly members-only.
+        if (item.anonymous && !isBlog && !isQa) {
+          continue
+        }
+        const author = item.anonymous ? null : await findUser(item.authorUsername)
         // Only this community's own media route; never a foreign URL.
         const media = item.media.filter((url) => isCommunityMediaUrl(url, space.id))
         const exploreItem: ExploreItem = {
@@ -153,9 +160,14 @@ export async function listPublicExplore(
           cover: isBlog ? blogCover(item, space.id) : (media[0] ?? null),
           media,
           createdAt: item.createdAt,
-          authorName: author?.displayName ?? item.authorUsername,
-          authorColor: author?.avatarColor ?? '#64748b',
-          authorImage: author?.avatarImage ?? null,
+          authorName: item.anonymous
+            ? isBlog
+              ? '佚名'
+              : '匿名'
+            : (author?.displayName ?? item.authorUsername),
+          authorColor: item.anonymous ? '#8C8982' : (author?.avatarColor ?? '#64748b'),
+          authorImage: item.anonymous ? null : (author?.avatarImage ?? null),
+          ...(item.anonymous ? { anonymous: true } : {}),
           ...(isQa ? { answerCount: qaAnswerCounts.get(item.id) ?? 0 } : {}),
           ...(isBlog && item.category ? { categoryLabel: blogCategoryLabel(item.category) } : {}),
           ...(isQa && item.category ? { categoryLabel: qaCategoryLabel(item.category) } : {}),
@@ -264,7 +276,7 @@ export function exploreStreamItems(items: ExploreItem[]): PortalStreamItem[] {
     authorName: item.program ? '小程序' : item.authorName,
     authorColor: item.program ? item.spaceAvatarColor : item.authorColor,
     authorImage: item.program ? null : item.authorImage,
-    anonymous: false,
+    anonymous: Boolean(item.anonymous),
     mine: false,
     href: item.href,
     ...(typeof item.answerCount === 'number' ? { answerCount: item.answerCount } : {}),

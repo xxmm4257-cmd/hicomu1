@@ -1,5 +1,5 @@
 import { apiError, json } from '../../../../../lib/http'
-import { userFromRequest } from '../../../../../lib/session'
+import { requireUserFromRequest } from '../../../../../lib/session'
 import { isSiteAdmin } from '../../../../../lib/users'
 import {
   canAuthorInSpace,
@@ -19,11 +19,16 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ pluginId: string }> },
 ) {
+  let user
+  try {
+    user = await requireUserFromRequest(request)
+  } catch {
+    return apiError('unauthorized', '请先登录', 401)
+  }
   const { pluginId } = await context.params
   const record = await getCommunityPluginRecord(pluginId)
   if (!record) return apiError('not_found', '插件不存在', 404)
 
-  const user = await userFromRequest(request)
   const publicVer = currentSiteApprovedVersion(record)
 
   let chosenVersion = publicVer?.version ?? null

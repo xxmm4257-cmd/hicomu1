@@ -517,7 +517,7 @@ export function PortalModuleView({
             查看全部 →
           </Link>
         </header>
-        <CommunityShowcase communities={slice} />
+        <CommunityShowcase communities={slice} variant={space.kind === 'explore' ? 'toc' : 'cards'} />
       </section>
     )
   }
@@ -610,7 +610,7 @@ export function PortalModules({
       {modules.map((module) => {
         const isCustomWidget = module.mode === 'widget' && module.plugin.kind === 'community'
         const deferWidget = isCustomWidget && customWidgetIndex++ >= AUTO_MOUNT_WIDGET_LIMIT
-        return (
+        const view = (
           <PortalModuleView
             key={module.id}
             space={space}
@@ -628,6 +628,20 @@ export function PortalModules({
             discoverableCommunities={discoverableCommunities}
           />
         )
+        if (space.kind === 'explore') {
+          return (
+            <div
+              key={module.id}
+              id={`explore-mod-${module.id}`}
+              className="hc-book-module-wrap"
+              data-module-plugin={module.plugin.id}
+              data-module-mode={module.mode}
+            >
+              {view}
+            </div>
+          )
+        }
+        return view
       })}
     </>
   )

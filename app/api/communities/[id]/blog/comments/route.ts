@@ -6,6 +6,7 @@ import { loadContent } from '../../../../../../lib/content'
 import { canViewContent } from '../../../../../../lib/visibility'
 import { createBlogComment, publicBlogReadable } from '../../../../../../lib/blog'
 import { addNotification } from '../../../../../../lib/notifications'
+import { addNoteEchoEvent } from '../../../../../../lib/stay'
 
 /** Post a comment on one blog article. It is a child Content row. */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -20,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   } catch {
     return apiError('unauthorized', '未登录', 401)
   }
-  let body: { postId?: unknown; body?: unknown }
+  let body: { postId?: unknown; body?: unknown; anonymous?: unknown }
   try {
     const parsed = (await request.json()) as unknown
     if (!parsed || typeof parsed !== 'object') return apiError('invalid_input', '请求格式错误', 400)
@@ -52,6 +53,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     : publicBlogReadable(community, membership, post)
   if (!readable) return apiError('not_found', '文章不存在', 404)
 
+  const anonymous = body.anonymous === true
+
   try {
     const item = await createBlogComment({
       community,
@@ -61,22 +64,38 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       viewer: user,
       membership,
       body: body.body,
+      anonymous,
     })
     if (post.authorUsername && post.authorUsername !== user.username) {
       try {
-        await addNotification({
-          kind: 'blog_comment',
-          recipient: post.authorUsername,
-          actor: user.username,
-          spaceId: community.id,
-          spaceSlug: community.slug,
-          spaceName: community.name,
-          postId: post.id,
-          postTitle: post.title ?? '无标题文章',
-          commentId: item.id,
-          commentExcerpt: body.body.replace(/\s+/g, ' ').trim().slice(0, 100),
-          createdAt: item.createdAt,
-        })
+        const excerpt = body.body.replace(/\s+/g, ' ').trim().slice(0, 100)
+        if (anonymous) {
+          await addNoteEchoEvent({
+            recipientUserId: post.authorUsername,
+            actorUserId: user.username,
+            isAnonymous: true,
+            targetType: 'post',
+            targetId: post.id,
+            targetTitle: post.title ?? '无标题文章',
+            targetHref: `/c/${encodeURIComponent(community.slug)}/blog/${encodeURIComponent(post.id)}#comment-${encodeURIComponent(item.id)}`,
+            excerpt,
+            now: item.createdAt,
+          })
+        } else {
+          await addNotification({
+            kind: 'blog_comment',
+            recipient: post.authorUsername,
+            actor: user.username,
+            spaceId: community.id,
+            spaceSlug: community.slug,
+            spaceName: community.name,
+            postId: post.id,
+            postTitle: post.title ?? '无标题文章',
+            commentId: item.id,
+            commentExcerpt: excerpt,
+            createdAt: item.createdAt,
+          })
+        }
       } catch {
         // Notification delivery should not fail the comment itself.
       }

@@ -17,7 +17,10 @@ import { projectContent } from '@/lib/content'
 import { likeInfo } from '@/lib/blog-social'
 import { blogBoardCover } from '@/lib/feed-covers'
 import { canViewContent } from '@/lib/visibility'
-import { markdownOutline } from '@/lib/markdown'
+import { markdownOutline, renderMarkdownBlocks } from '@/lib/markdown'
+import { listBlogAnnotations } from '@/lib/blog-annotations'
+import { BlogAnnotatedBody } from './BlogAnnotatedBody'
+import { StayTracker } from './StayTracker'
 import { isLocalMedia } from './FeedComposer'
 import { BackLink } from './BackLink'
 import { MarkdownBody } from './MarkdownBody'
@@ -419,19 +422,35 @@ export async function SpaceBlogPost({
     space.kind === 'community' && !membership ? '/explore' : fromHome ? spaceBase : `${spaceBase}/blog`
   const view = await projectContent(post, reader, space, membership)
   const outline = markdownOutline(view.body)
+  const blocks = renderMarkdownBlocks(view.body)
   const images = view.media.filter((url) => isLocalMedia(url, space.id))
   const supportsSocial = space.kind === 'community' || space.kind === 'home'
-  const like = supportsSocial
-    ? (await likeInfo(space.id, [view.id], reader.username)).get(view.id)
-    : undefined
-  const comments = supportsSocial
-    ? viewer && (space.kind === 'home' || membership)
-      ? await listBlogComments({ community: space, viewer, membership, postId: view.id })
-      : await listPublicBlogComments(space, view.id)
-    : []
+  const [like, comments, annotations] = await Promise.all([
+    supportsSocial
+      ? likeInfo(space.id, [view.id], reader.username).then((m) => m.get(view.id))
+      : Promise.resolve(undefined),
+    supportsSocial
+      ? viewer && (space.kind === 'home' || membership)
+        ? listBlogComments({ community: space, viewer, membership, postId: view.id })
+        : listPublicBlogComments(space, view.id)
+      : Promise.resolve([]),
+    listBlogAnnotations({
+      spaceId: space.id,
+      postId: view.id,
+      postAuthorUsername: post.authorUsername,
+      viewerUsername: viewer?.username ?? null,
+      canModerate,
+    }),
+  ])
 
   return (
     <section className="hc-blog-post-page">
+      <StayTracker
+        targetType="post"
+        targetId={view.id}
+        spaceId={space.id}
+        disabled={view.mine}
+      />
       <div className="hc-page-head">
         <BackLink
           fallback={backFallback ?? backHref}
@@ -459,7 +478,9 @@ export async function SpaceBlogPost({
                 href={view.authorUsername ? `/h/${view.authorUsername}` : undefined}
               />
             ) : null}
-            <span>{view.authorName ?? '匿名'}</span>
+            <span>
+              {view.anonymous ? (view.mine ? '佚名（我）' : '佚名') : (view.authorName ?? '匿名')}
+            </span>
             <span>·</span>
             <span>{blogCategoryPath(view.category)}</span>
             <span>·</span>
@@ -501,7 +522,13 @@ export async function SpaceBlogPost({
           position="top"
         />
 
-        <MarkdownBody source={view.body} />
+        <BlogAnnotatedBody
+          blocks={blocks}
+          spaceId={space.id}
+          postId={view.id}
+          initialAnnotations={annotations}
+          signedIn={Boolean(viewer)}
+        />
 
         {images.length > 0 ? (
           <div className="hc-post-media">
@@ -586,7 +613,13 @@ export async function SpaceBlogPost({
                 ) : null}
                 <div className="hc-comment-main">
                   <span className="hc-comment-meta">
-                    <span>{comment.authorName ?? '匿名'}</span>
+                    <span>
+                      {comment.anonymous
+                        ? comment.mine
+                          ? '佚名（我）'
+                          : '一张未署名的纸条'
+                        : (comment.authorName ?? '匿名')}
+                    </span>
                     <time
                       className="hc-tabular"
                       dateTime={new Date(comment.createdAt).toISOString()}
@@ -648,6 +681,7 @@ export async function SpaceBlogNew({
       apiBase={apiBase}
       basePath={spaceBase}
       supportsPublic={ctx.supportsPublic}
+      allowAnonymous={space.kind === 'community'}
       membersLabel={ctx.membersLabel}
       targets={targets}
       from={fromHome ? 'home' : undefined}
@@ -690,6 +724,8 @@ export async function SpaceBlogEdit({
       initialMedia={post.media}
       initialVisibility={post.visibility}
       initialCategory={post.category}
+      initialAnonymous={post.anonymous}
+      allowAnonymous={space.kind === 'community'}
       supportsPublic={ctx.supportsPublic}
       membersLabel={ctx.membersLabel}
       targets={targets}

@@ -87,6 +87,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     title?: string
     format?: 'plain' | 'markdown'
     category?: string
+    pollOptions?: string[]
   }
   try {
     const parsed = (await request.json()) as unknown
@@ -104,7 +105,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const membership = await getMembership(id, user.username)
     if (!membership) return nonMemberError(community)
     const manifest = await assertPluginEnabled(id, plugin)
-    if (typeof body.body !== 'string' || !body.body.trim()) return apiError('invalid_input', '内容为空', 400)
+    const rawBody = typeof body.body === 'string' ? body.body : ''
+    const rawTitle = typeof body.title === 'string' ? body.title.trim() : ''
+    // Q&A questions may omit the detail body ("背景/试过什么") — fall back cleanly to title.
+    const effectiveBody =
+      plugin === 'qa' && !rawBody.trim() && rawTitle ? rawTitle : rawBody
+    if (!effectiveBody.trim()) return apiError('invalid_input', '内容为空', 400)
     if (body.category !== undefined) {
       if (typeof body.category !== 'string') return apiError('invalid_input', '分类不正确', 400)
       if (plugin === 'blog' && !isBlogCategory(body.category)) return apiError('invalid_input', '分类不正确', 400)
@@ -125,7 +131,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       community,
       plugin: manifest,
       author: user,
-      body: body.body,
+      body: effectiveBody,
       media: body.media ?? [],
       anonymous: Boolean(body.anonymous),
       visibility:
@@ -137,6 +143,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       title: typeof body.title === 'string' ? body.title : undefined,
       format: body.format === 'markdown' ? 'markdown' : undefined,
       ...(typeof body.category === 'string' ? { category: body.category } : {}),
+      ...(plugin === 'qa' && Array.isArray(body.pollOptions) && body.pollOptions.length > 0
+        ? { pollOptions: body.pollOptions }
+        : {}),
     })
     return json({ item }, { status: 201 })
   } catch (error) {
@@ -150,7 +159,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       code === 'anonymous_not_supported' ||
       code === 'invalid_title' ||
       code === 'empty_title' ||
-      code === 'title_too_long'
+      code === 'title_too_long' ||
+      code === 'invalid_poll_options'
     ) {
       return apiError(code, '发布内容不合规', 400)
     }

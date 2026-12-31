@@ -8,7 +8,6 @@ import { listFriendUsernames } from '@/lib/dm'
 import { listApprovedCommunityPlugins } from '@/lib/community-plugins'
 import { loadCommunityManifest } from '@/lib/plugins/host'
 import { LogoutButton } from '@/components/LogoutButton'
-import { RestartTourRow } from '@/components/RestartTourRow'
 import { Avatar } from '@/components/Avatar'
 import { PersonalTagEditor } from '@/components/PersonalTagEditor'
 
@@ -24,7 +23,7 @@ const HOME_VISIBILITY_LABEL: Record<string, string> = {
  * Replaces the generic "settings list" with a spatial Bento layout:
  * - Playful creative spaces (我的家, 装扮我的家, 公共插件库, 我的社区, 好友与邀请) live as
  *   tactile matte-paper cards with live state previews.
- * - Low-frequency utilities (设置, 新手引导, 联系/隐私/协议, 退出登录) sit quietly in one
+ * - Low-frequency utilities (设置, 联系/隐私/协议, 退出登录) sit quietly in one
  *   aligned footer strip.
  */
 export default async function MePage() {
@@ -247,8 +246,6 @@ export default async function MePage() {
           <Link className="hc-me-util-link hc-me-util-primary" href="/me/settings">
             设置（{THEME_LABEL[prefs.theme] ?? prefs.theme} · 探索{prefs.explore ? '开' : '关'}）
           </Link>
-          <span className="hc-me-util-sep" aria-hidden="true">·</span>
-          <RestartTourRow compact />
           <span className="hc-me-util-sep" aria-hidden="true">·</span>
           <Link className="hc-me-util-link" href="/contact">
             反馈与联系

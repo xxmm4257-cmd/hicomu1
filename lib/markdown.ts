@@ -140,8 +140,132 @@ export function markdownOutline(source: string): { id: string; level: number; te
   return out
 }
 
-/** Render one blog body to a safe HTML string. */
-export function renderMarkdown(source: string): string {
+export interface MarkdownLine {
+  html: string
+  annotatable: boolean
+  /** True when this line begins a new paragraph/block (controls paragraph spacing). */
+  blockStart?: boolean
+}
+
+/**
+ * Render one blog body into line-level safe HTML entries so readers can attach
+ * book-style margin annotations to any individual line of prose, quote, heading,
+ * or list item (while keeping fenced code blocks and horizontal rules intact).
+ */
+export function renderMarkdownLines(source: string): MarkdownLine[] {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  const out: MarkdownLine[] = []
+  let i = 0
+  let headingIndex = 0
+
+  while (i < lines.length) {
+    const line = lines[i]
+
+    if (!line.trim()) {
+      i++
+      continue
+    }
+
+    if (FENCE_RE.test(line)) {
+      const code: string[] = []
+      i++
+      while (i < lines.length && !FENCE_RE.test(lines[i])) {
+        code.push(lines[i])
+        i++
+      }
+      if (i < lines.length) i++
+      out.push({
+        html: `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`,
+        annotatable: false,
+        blockStart: true,
+      })
+      continue
+    }
+
+    const heading = HEADING_RE.exec(line)
+    if (heading) {
+      const level = heading[1].length
+      const id = headingAnchorId(heading[2], headingIndex++)
+      out.push({
+        html: `<h${level} id="${id}">${renderInline(heading[2].trim())}</h${level}>`,
+        annotatable: true,
+        blockStart: true,
+      })
+      i++
+      continue
+    }
+
+    if (/^-{3,}\s*$/.test(line)) {
+      out.push({ html: '<hr>', annotatable: false, blockStart: true })
+      i++
+      continue
+    }
+
+    if (/^>\s?/.test(line)) {
+      let first = true
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        const text = lines[i].replace(/^>\s?/, '')
+        if (text.trim()) {
+          out.push({
+            html: `<blockquote><p>${renderInline(text)}</p></blockquote>`,
+            annotatable: true,
+            blockStart: first,
+          })
+          first = false
+        }
+        i++
+      }
+      continue
+    }
+
+    if (UL_RE.test(line) || OL_RE.test(line)) {
+      const ordered = OL_RE.test(line)
+      const re = ordered ? OL_RE : UL_RE
+      let idx = 1
+      let first = true
+      while (i < lines.length && re.test(lines[i])) {
+        const content = lines[i].replace(re, '')
+        const listHtml = ordered
+          ? `<ol start="${idx}"><li>${renderInline(content)}</li></ol>`
+          : `<ul><li>${renderInline(content)}</li></ul>`
+        out.push({ html: listHtml, annotatable: true, blockStart: first })
+        idx++
+        first = false
+        i++
+      }
+      continue
+    }
+
+    let first = true
+    while (i < lines.length) {
+      const current = lines[i]
+      if (
+        !current.trim() ||
+        HEADING_RE.test(current) ||
+        FENCE_RE.test(current) ||
+        /^>\s?/.test(current) ||
+        UL_RE.test(current) ||
+        OL_RE.test(current) ||
+        /^-{3,}\s*$/.test(current)
+      ) {
+        break
+      }
+      const isStandaloneImg = /^!\[[^\]]*\]\([^)\s]+\)\s*$/.test(current.trim())
+      out.push({
+        html: `<p>${renderInline(current)}</p>`,
+        annotatable: !isStandaloneImg,
+        blockStart: first,
+      })
+      first = false
+      i++
+    }
+  }
+
+  return out
+}
+
+/** Render one blog body into an array of safe block-level HTML strings. */
+export function renderMarkdownBlocks(source: string): string[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   const out: string[] = []
   let i = 0
@@ -226,5 +350,10 @@ export function renderMarkdown(source: string): string {
     out.push(paragraph(para))
   }
 
-  return out.join('\n')
+  return out
+}
+
+/** Render one blog body to a safe HTML string. */
+export function renderMarkdown(source: string): string {
+  return renderMarkdownBlocks(source).join('\n')
 }

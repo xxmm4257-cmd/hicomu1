@@ -101,17 +101,17 @@
 .hc-message {
   background: var(--hc-surface);
   border: 1px solid var(--hc-border);
-  border-radius: 4px 14px 14px 14px;
+  border-radius: 13px;
   padding: 9px 13px;
   max-width: 100%;
   min-width: 0;
   line-height: 1.55;
-  box-shadow: var(--hc-shadow-xs);
+  box-shadow: none;
 }
 .hc-message-mine {
   background: var(--hc-primary-tint);
-  border-color: color-mix(in srgb, var(--hc-primary) 22%, transparent);
-  border-radius: 14px 4px 14px 14px;
+  border-color: color-mix(in srgb, var(--hc-primary) 24%, var(--hc-border));
+  border-radius: 13px;
 }
 .hc-message p { margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; }
 
@@ -415,14 +415,14 @@
   flex: 1 1 0%;
   min-height: 0;
   display: flex;
-  border-radius: calc(var(--hc-radius) + 2px);
+  border-radius: 16px;
   border: 1px solid var(--hc-border);
   background: var(--hc-surface);
-  box-shadow: inset 0 1px 0 var(--hc-surface-highlight), var(--hc-shadow-xs);
+  box-shadow: none;
   overflow: hidden;
 }
 .hc-app[data-space-immersed="true"] .hc-messages-shell {
-  background: color-mix(in oklab, var(--hc-surface) 76%, transparent);
+  background: color-mix(in srgb, var(--bg-canvas, var(--hc-bg)) 74%, transparent);
   backdrop-filter: blur(min(var(--hc-skin-blur, 12px), 16px));
   -webkit-backdrop-filter: blur(min(var(--hc-skin-blur, 12px), 16px));
 }
@@ -434,10 +434,10 @@
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--hc-border);
-  background: color-mix(in oklab, var(--hc-surface) 92%, var(--hc-bg));
+  background: color-mix(in srgb, var(--hc-surface) 92%, var(--hc-bg));
 }
 .hc-app[data-space-immersed="true"] .hc-messages-pane-list {
-  background: color-mix(in oklab, var(--hc-surface) 88%, transparent);
+  background: color-mix(in srgb, var(--bg-canvas, var(--hc-bg)) 76%, transparent);
 }
 
 .hc-messages-pane-head {
@@ -462,7 +462,7 @@
   gap: 5px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: 10px;
   border: 1px solid var(--hc-border);
   background: var(--hc-surface-subtle);
   color: var(--hc-ink-2);
@@ -509,6 +509,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.hc-messages-pane-detail .hc-space-layer-dock {
+  display: none;
 }
 
 .hc-messages-empty-stage {
@@ -582,19 +585,33 @@
 }
 .hc-dm-pane-head .hc-dm-title {
   margin: 0;
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15.5px;
   font-weight: 650;
 }
+.hc-dm-pane-head .hc-dm-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hc-dm-pane-head .hc-inbox-avatar-space {
   border-radius: 8px !important;
+  flex: none;
 }
 .hc-dm-pane-link {
+  flex: none;
   margin-left: auto;
   font-size: 12.5px;
   font-weight: 550;
   color: var(--hc-ink-3);
   padding: 4px 10px;
   border-radius: 999px;
+  white-space: nowrap;
   transition: background-color var(--hc-dur) var(--hc-ease), color var(--hc-dur) var(--hc-ease);
 }
 .hc-dm-pane-link:hover {
@@ -603,6 +620,8 @@
 }
 .hc-dm-pane-back {
   display: none;
+  flex: none;
+  white-space: nowrap;
 }
 .hc-dm-pane > .hc-chat {
   padding: 0;
@@ -656,11 +675,18 @@
   .hc-messages-shell[data-has-detail="true"] .hc-messages-pane-list {
     display: none;
   }
+  .hc-app:has(.hc-messages-shell[data-has-detail="true"]) .hc-tabs {
+    display: none;
+  }
   .hc-dm-pane-back {
     display: inline-flex;
   }
   .hc-dm-pane-head {
-    padding: 10px 14px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .hc-dm-pane-link {
+    padding: 4px 8px;
   }
   .hc-dm-pane > .hc-chat {
     padding: 0;
@@ -670,7 +696,7 @@
   }
   .hc-dm-pane .hc-chat-composer,
   .hc-app[data-space-immersed="true"] .hc-dm-pane .hc-chat-composer {
-    padding: 8px 14px 10px;
+    padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   }
   .hc-notif-pane-body {
     padding: 12px 14px 20px;
@@ -714,19 +740,20 @@
   padding: 0;
 }
 .hc-inbox-group-action {
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: var(--hc-ink-3);
+  padding: 3px 9px;
+  border-radius: 10px;
+  color: var(--hc-ink-2);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
   cursor: pointer;
-  transition: background-color var(--hc-dur) var(--hc-ease), color var(--hc-dur) var(--hc-ease);
+  transition: background-color var(--hc-dur) var(--hc-ease), border-color var(--hc-dur) var(--hc-ease), color var(--hc-dur) var(--hc-ease);
 }
 .hc-inbox-group-action:hover {
   background: var(--hc-hover);
+  border-color: var(--hc-border);
   color: var(--hc-primary-ink);
 }
 .hc-inbox-anon-empty {
@@ -836,7 +863,7 @@
 .hc-contact-username { font-size: 12px; color: var(--hc-ink-3); }
 .hc-contact-busy { font-size: 12px; color: var(--hc-ink-2); }
 
-/* ---- Notification Center ---- */
+/* ---- Notification Center (Calm Quiet System Tone) ---- */
 .hc-inbox-bell {
   flex: none;
   display: inline-flex;
@@ -845,8 +872,15 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: color-mix(in oklab, #f59e0b 15%, var(--hc-surface-subtle));
-  color: #d97706;
+  background: var(--hc-surface-subtle);
+  border: 1px solid var(--hc-border);
+  color: var(--hc-ink-2);
+}
+
+.hc-inbox-item[href^="/messages/anon/"] .hc-inbox-avatar {
+  background: var(--hc-surface-subtle) !important;
+  border: 1px solid var(--hc-border);
+  color: var(--hc-ink-2) !important;
 }
 .hc-notif-wrap { display: flex; flex-direction: column; gap: 12px; }
 .hc-notif-toolbar {
@@ -1834,4 +1868,140 @@
     left: 18px;
     right: 18px;
   }
+}
+
+
+/* ============================================================================
+ * Iceberg Step 1 — Quiet Echo Notification Center & Soft Unread Dot
+ * ============================================================================ */
+.hc-notif-quiet-dot {
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hc-primary) 72%, #60A5FA);
+}
+
+.hc-echo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hc-echo-companion-card {
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: var(--bg-surface, var(--hc-surface));
+}
+
+.hc-echo-companion-text {
+  margin: 0;
+  font-family: var(--hc-font-serif, "Noto Serif SC", Georgia, serif);
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--text-primary, var(--hc-text));
+  letter-spacing: 0.02em;
+}
+
+.hc-echo-empty {
+  padding: 48px 20px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: transparent;
+}
+
+.hc-echo-empty p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-secondary, var(--hc-ink-2));
+}
+
+.hc-echo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hc-echo-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: var(--bg-surface, var(--hc-surface));
+  color: var(--text-primary, var(--hc-text));
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.hc-echo-card.is-link:hover {
+  border-color: var(--hc-border-strong);
+  background: var(--hc-surface-elevated);
+}
+
+.hc-echo-icon-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 1px;
+}
+
+.hc-echo-glyph-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: var(--bg-canvas, var(--hc-bg));
+  color: var(--text-secondary, var(--hc-ink-2));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hc-echo-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hc-echo-title {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-primary, var(--hc-text));
+  overflow-wrap: anywhere;
+}
+
+.hc-echo-excerpt {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary, var(--hc-ink-2));
+  overflow-wrap: anywhere;
+}
+
+.hc-echo-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--hc-ink-3));
+}
+
+.hc-echo-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: var(--bg-canvas, var(--hc-bg));
+  color: var(--text-secondary, var(--hc-ink-2));
+  font-size: 11px;
 }

@@ -379,9 +379,13 @@ function InboxRow({
         </span>
       </span>
       {badge > 0 ? (
-        <span className="hc-badge-dot" aria-label={`${badge} 条未读`}>
-          {badge > 99 ? '99+' : badge}
-        </span>
+        kind === 'notifications' ? (
+          <span className="hc-notif-quiet-dot" aria-label="有新的回响" />
+        ) : (
+          <span className="hc-badge-dot" aria-label={`${badge} 条未读`}>
+            {badge > 99 ? '99+' : badge}
+          </span>
+        )
       ) : null}
       {pinned ? <span className="hc-inbox-pin" aria-hidden="true" /> : null}
     </Link>

@@ -48,19 +48,17 @@
   justify-content: space-between;
   gap: 18px;
   padding: 24px 26px;
-  border-radius: calc(var(--hc-radius) + 2px);
+  border-radius: 14px;
   background: var(--hc-surface);
   border: 1px solid var(--hc-border);
-  box-shadow: inset 0 1px 0 var(--hc-surface-highlight), var(--hc-shadow-xs);
+  box-shadow: none;
   overflow: hidden;
-  transition: border-color 200ms var(--hc-ease), transform 200ms var(--hc-ease), box-shadow 200ms var(--hc-ease), background-color 200ms var(--hc-ease);
+  transition: border-color 200ms var(--hc-ease), background-color 200ms var(--hc-ease);
 }
 
 a.hc-me-tile:hover {
   border-color: var(--hc-border-strong);
   background: var(--hc-surface-elevated);
-  transform: translateY(-2px);
-  box-shadow: inset 0 1px 0 var(--hc-surface-highlight), var(--hc-shadow-sm);
 }
 
 .hc-me-tile-home {
@@ -110,7 +108,7 @@ a.hc-me-tile:hover {
   align-items: center;
   gap: 4px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 10px;
   border: 1px solid var(--hc-border);
   background: var(--hc-surface-subtle);
   color: var(--hc-ink-2);
@@ -740,6 +738,12 @@ a.hc-me-tile:hover .hc-me-tile-arrow,
   .hc-me-utilbar {
     margin-top: 4px;
     padding-top: 14px;
+  }
+  .hc-me-util-links {
+    gap: 8px 14px;
+  }
+  .hc-me-util-sep {
+    display: none;
   }
 }
 .hc-me-util-links {

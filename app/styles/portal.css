@@ -2205,9 +2205,9 @@
 .hc-app[data-space-immersed="true"] .hc-side,
 .hc-app[data-space-immersed="true"] .hc-topbar,
 .hc-app[data-space-immersed="true"] .hc-tabs {
-  background: color-mix(in srgb, var(--hc-surface-elevated) 72%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--bg-canvas, var(--hc-bg)) 74%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .hc-app[data-space-immersed="true"] .hc-page-head {
   top: 0;
@@ -2756,16 +2756,21 @@
   margin-inline-start: auto;
 }
 .hc-studio-back-link {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   height: 30px;
   padding: 0 8px 0 4px;
+  border: 0;
   border-radius: 8px;
+  background: transparent;
   color: var(--hc-ink-2);
+  font-family: inherit;
   font-size: 13px;
   font-weight: 560;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
   transition: color var(--hc-dur) var(--hc-ease), background-color var(--hc-dur) var(--hc-ease);
 }
 .hc-studio-back-link:hover {
@@ -2795,6 +2800,45 @@
   background: var(--hc-surface-elevated);
   border: 1px solid var(--hc-border-strong);
   box-shadow: var(--hc-shadow-lg, 0 18px 42px rgba(0, 0, 0, 0.16));
+}
+.hc-studio-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--hc-primary-soft);
+  color: var(--hc-primary-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+@media (max-width: 759px) {
+  .hc-studio-topbar {
+    position: relative;
+  }
+  .hc-studio-more-wrap {
+    position: static;
+  }
+  .hc-studio-more-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 8px);
+    bottom: auto;
+    width: auto;
+    max-width: 360px;
+    margin: 0 auto;
+    border-radius: 14px;
+    z-index: 56;
+  }
+  .hc-app:has(.hc-studio) .hc-space-layer-dock {
+    left: 16px;
+    right: auto;
+    justify-content: flex-start;
+  }
 }
 .hc-studio-more-section {
   display: flex;

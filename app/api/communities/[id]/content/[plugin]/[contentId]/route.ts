@@ -42,6 +42,7 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
     format?: unknown
     category?: unknown
     visibility?: unknown
+    anonymous?: unknown
     action?: unknown
   }
   try {
@@ -106,6 +107,9 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
       ...(body.visibility !== undefined
         ? { visibility: body.visibility as ContentVisibility }
         : {}),
+      ...(plugin === 'blog' && typeof body.anonymous === 'boolean'
+        ? { anonymous: body.anonymous }
+        : {}),
     })
     if (plugin === 'blog') {
       await syncBlogPlacements({
@@ -118,6 +122,7 @@ export async function PATCH(request: Request, context: { params: Promise<Params>
         ...(body.visibility !== undefined
           ? { visibility: body.visibility as ContentVisibility }
           : {}),
+        ...(typeof body.anonymous === 'boolean' ? { anonymous: body.anonymous } : {}),
       })
     }
     return json({ item: updated })

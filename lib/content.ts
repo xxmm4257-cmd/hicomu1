@@ -11,6 +11,7 @@ import type {
   Content,
   ContentView,
   ContentVisibility,
+  DriftBottleMode,
   Membership,
   PluginManifest,
   User,
@@ -27,6 +28,8 @@ type ContentEvent =
       category?: string
       /** Author may widen/narrow their own post (author ↔ members ↔ public). */
       visibility?: ContentVisibility
+      /** Author may toggle signed vs unnamed ("署名 / 佚名") on blogs. */
+      anonymous?: boolean
       at: number
     }
   /** Moderator feature toggle (currently the Q&A shelf). No author identity is stored. */
@@ -36,6 +39,8 @@ type ContentEvent =
   // narrow down the author of an anonymous post (see hideContent).
   | { type: 'hide'; id: string; at: number; by: string | null }
   | { type: 'unhide'; id: string; at: number; by: string | null }
+  /** Author may toss/update a blog post's drift-bottle participation. */
+  | { type: 'drift_bottle'; id: string; mode: DriftBottleMode; at: number }
   /** A shared blog's edit propagates to every space where it is published. */
   | {
       type: 'sync'
@@ -47,6 +52,7 @@ type ContentEvent =
       mediaMap?: Record<string, string>
       category?: string
       visibility?: ContentVisibility
+      anonymous?: boolean
     }
 
 const MAX_BODY_LENGTH = 100_000
@@ -90,6 +96,9 @@ export async function loadContent(spaceId: string, pluginId: string): Promise<Co
         if (event.visibility === 'author' || event.visibility === 'members' || event.visibility === 'public') {
           item.visibility = event.visibility
         }
+        if (typeof event.anonymous === 'boolean') {
+          item.anonymous = event.anonymous
+        }
         item.editedAt = event.at
       }
     } else if (event.type === 'feature') {
@@ -110,6 +119,11 @@ export async function loadContent(spaceId: string, pluginId: string): Promise<Co
         item.hiddenAt = null
         item.hiddenBy = null
       }
+    } else if (event.type === 'drift_bottle') {
+      const item = byId.get(event.id)
+      if (item && (event.mode === 'none' || event.mode === 'named' || event.mode === 'anonymous')) {
+        item.driftBottle = event.mode
+      }
     } else if (event.type === 'sync') {
       const item = byId.get(event.id)
       if (item) {
@@ -120,6 +134,9 @@ export async function loadContent(spaceId: string, pluginId: string): Promise<Co
         if (typeof event.category === 'string') item.category = event.category
         if (event.visibility === 'author' || event.visibility === 'members' || event.visibility === 'public') {
           item.visibility = event.visibility
+        }
+        if (typeof event.anonymous === 'boolean') {
+          item.anonymous = event.anonymous
         }
         item.editedAt = event.at
       }
@@ -175,6 +192,8 @@ export async function createContent(input: {
   category?: string
   /** Q&A answers only; the plugin wrapper checks that the parent exists. */
   parentId?: string | null
+  /** Optional preset choices (2–4) for Q&A light polls. */
+  pollOptions?: string[]
   /** Republishing the same blog elsewhere: all copies share one original id. */
   originalId?: string
 }): Promise<Content> {
@@ -208,14 +227,32 @@ export async function createContent(input: {
   }
   const parentId = input.parentId ?? null
   if (parentId !== null && (typeof parentId !== 'string' || !parentId)) throw new Error('invalid_parent')
+  let pollOptions: string[] | undefined
+  if (input.pollOptions !== undefined && input.pollOptions.length > 0) {
+    if (input.plugin.id !== 'qa' || parentId !== null || !Array.isArray(input.pollOptions)) {
+      throw new Error('invalid_poll_options')
+    }
+    const clean = input.pollOptions
+      .filter((opt): opt is string => typeof opt === 'string')
+      .map((opt) => opt.replace(/\s+/g, ' ').trim())
+      .filter((opt) => opt.length > 0)
+    if (clean.length < 2 || clean.length > 4 || clean.some((opt) => [...opt].length > 40)) {
+      throw new Error('invalid_poll_options')
+    }
+    pollOptions = clean
+  }
   if (input.anonymous && !input.plugin.supportsAnonymous) throw new Error('anonymous_not_supported')
   if (!Array.isArray(input.media) || input.media.some((entry) => typeof entry !== 'string')) {
     throw new Error('invalid_media')
   }
   if (input.media.length > MAX_MEDIA) throw new Error('too_many_media')
   const clamped = clampContentVisibility(input.community, input.plugin, input.visibility)
-  // Anonymous content never goes public, even when the community and plugin both allow it.
-  const visibility: ContentVisibility = input.anonymous && clamped === 'public' ? 'members' : clamped
+  // Anonymous feed stays members-only. Community blogs and Q&A explicitly support
+  // public anonymous publishing ("佚名公开" / "匿名公开提问"); authors retain backend ownership.
+  const allowAnonymousPublic =
+    (input.plugin.id === 'blog' || input.plugin.id === 'qa') && input.community.kind === 'community'
+  const visibility: ContentVisibility =
+    input.anonymous && clamped === 'public' && !allowAnonymousPublic ? 'members' : clamped
   const item: Content = {
     id: id(),
     spaceId: input.community.id,
@@ -232,6 +269,7 @@ export async function createContent(input: {
     ...(format ? { format } : {}),
     ...(category ? { category } : {}),
     ...(parentId ? { parentId } : {}),
+    ...(pollOptions ? { pollOptions } : {}),
     ...(input.originalId ? { originalId: input.originalId } : {}),
   }
   await appendJsonl(fileOf(input.community.id, input.plugin.id), { type: 'create', item } satisfies ContentEvent)
@@ -253,6 +291,8 @@ export async function updateContent(input: {
    * which left an author-only post unable to become visible again.
    */
   visibility?: ContentVisibility
+  /** Author may switch between signed and unnamed ("署名 / 佚名") on community blogs. */
+  anonymous?: boolean
 }): Promise<Content> {
   assertSameCommunity(input.community, input.item)
   // Authorship is what grants edit rights — an anonymised record still belongs to its author.
@@ -273,6 +313,15 @@ export async function updateContent(input: {
     category = input.category.trim().slice(0, 40)
     if (!category) throw new Error('invalid_category')
   }
+  const nextAnonymous =
+    typeof input.anonymous === 'boolean' &&
+    input.item.pluginId === 'blog' &&
+    input.community.kind === 'community'
+      ? input.anonymous
+      : undefined
+  const effectiveAnonymous = nextAnonymous ?? input.item.anonymous
+  const allowAnonymousPublic =
+    (input.item.pluginId === 'blog' || input.item.pluginId === 'qa') && input.community.kind === 'community'
   let visibility: ContentVisibility | undefined
   if (input.visibility !== undefined) {
     if (
@@ -286,7 +335,8 @@ export async function updateContent(input: {
     const clamped = input.plugin
       ? clampContentVisibility(input.community, input.plugin, input.visibility)
       : input.visibility
-    visibility = input.item.anonymous && clamped === 'public' ? 'members' : clamped
+    visibility =
+      effectiveAnonymous && clamped === 'public' && !allowAnonymousPublic ? 'members' : clamped
   }
   const at = Date.now()
   await appendJsonl(fileOf(input.community.id, input.item.pluginId), {
@@ -297,6 +347,7 @@ export async function updateContent(input: {
     ...(format !== undefined ? { format } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(visibility !== undefined ? { visibility } : {}),
+    ...(nextAnonymous !== undefined ? { anonymous: nextAnonymous } : {}),
     at,
   } satisfies ContentEvent)
   return {
@@ -306,6 +357,7 @@ export async function updateContent(input: {
     ...(format !== undefined ? { format } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(visibility !== undefined ? { visibility } : {}),
+    ...(nextAnonymous !== undefined ? { anonymous: nextAnonymous } : {}),
     editedAt: at,
   }
 }
@@ -416,6 +468,31 @@ export async function setContentFeatured(input: {
 }
 
 /**
+ * Author sets a blog post's drift-bottle participation (`'none' | 'named' | 'anonymous'`).
+ * Even when the post is not listed in the public explore plaza, a drift-bottle post can
+ * be randomly drawn by Explore's "随手翻一页".
+ */
+export async function setContentDriftBottle(input: {
+  community: Space
+  item: Content
+  actor: User
+  mode: DriftBottleMode
+}): Promise<Content> {
+  assertSameCommunity(input.community, input.item)
+  if (input.item.authorUsername !== input.actor.username) throw new Error('forbidden')
+  if (input.mode !== 'none' && input.mode !== 'named' && input.mode !== 'anonymous') {
+    throw new Error('invalid_mode')
+  }
+  await appendJsonl(fileOf(input.community.id, input.item.pluginId), {
+    type: 'drift_bottle',
+    id: input.item.id,
+    mode: input.mode,
+    at: Date.now(),
+  } satisfies ContentEvent)
+  return { ...input.item, driftBottle: input.mode }
+}
+
+/**
  * The product's core promise: an anonymous post never carries its author back to anyone
  * but the author themselves. Site admins get no exception here either — revealing an
  * author requires the explicit, audited unmask route (Task 11), never a read projection.
@@ -455,6 +532,8 @@ export async function projectContent(
     ...(item.format !== undefined ? { format: item.format } : {}),
     ...(item.category !== undefined ? { category: item.category } : {}),
     ...(item.featuredAt !== undefined ? { featuredAt: item.featuredAt } : {}),
+    ...(item.pollOptions && item.pollOptions.length >= 2 ? { pollOptions: item.pollOptions } : {}),
+    ...(item.driftBottle && item.driftBottle !== 'none' ? { driftBottle: item.driftBottle } : {}),
     ...(item.parentId !== undefined ? { parentId: item.parentId } : {}),
     ...(item.originalId ? { originalId: item.originalId } : {}),
   }

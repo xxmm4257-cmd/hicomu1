@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import type { Space, CommunityRole, Prefs, PublicUser, SpaceBackdropConfig, SpaceSkinConfig } from '@/lib/types'
 import type { ResolvedPersonalDock, ResolvedPersonalTab } from '@/lib/personal-plugins'
 import { installImageRescue } from '@/lib/image-rescue'
+import { triggerWorldTransition, worldKeyOf } from '@/lib/world-transition'
 import CommunityPluginFrame from './CommunityPluginFrame'
 import { SpacePluginLayers, type SerializedPluginRuntime } from './SpacePluginLayers'
 import { GlobalCreatorDialog, type CreatorEditableSpace } from './GlobalCreatorDialog'
@@ -17,14 +18,16 @@ import { MessageBanner } from './MessageBanner'
 import { NavCounter } from './NavCounter'
 import { ImageLightbox } from './ImageLightbox'
 import { SiteAnnouncement } from './SiteAnnouncement'
-import { SiteOnboardingTour } from './SiteOnboardingTour'
 import { ScrollRestoration } from './ScrollRestoration'
 import { RefreshOnReturn } from './RefreshOnReturn'
+import { GentleWhisper } from './GentleWhisper'
 
-// Fallbacks used outside a themed community (消息 / 我的 / ingress).
-const PERSONAL_BG = { light: '#f6f4ef', dark: '#141413' }
-const PERSONAL_SURFACE = { light: '#fffdf9', dark: '#1c1b19' }
-const PERSONAL_TEXT = { light: '#1c1a17', dark: '#eeece6' }
+// Unified HiComu system palette ("雾蓝白纸 + 深海蓝") for Explore / Messages / Me.
+const PERSONAL_BG = { light: '#F4F7FA', dark: '#111822' }
+const PERSONAL_SURFACE = { light: '#EBF0F6', dark: '#182230' }
+const PERSONAL_TEXT = { light: '#162538', dark: '#E2ECF5' }
+const PERSONAL_PRIMARY = { light: '#1E3A5F', dark: '#7AA7E0' }
+const PERSONAL_PRIMARY_FG = { light: '#F4F7FA', dark: '#0F1722' }
 
 type CssVars = React.CSSProperties & Record<`--hc-${string}`, string>
 
@@ -99,7 +102,6 @@ export function Shell({
   // Start light so the server HTML and first client render agree; the effect fixes it.
   const [systemDark, setSystemDark] = useState(false)
   const [liveUnread, setLiveUnread] = useState(unreadMessages)
-  const [tourActive, setTourActive] = useState(Boolean(user && !prefs.onboardingDone))
   useEffect(() => {
     setLiveUnread(unreadMessages)
   }, [unreadMessages])
@@ -142,6 +144,47 @@ export function Shell({
     if (targetPath === pathname && (!spaceId || spaceId === rememberedSpaceId)) return
     clearPendingTimer()
     setPendingNav({ href: targetPath, spaceId })
+
+    // Trigger cross-world curtain with destination metadata when crossing worlds.
+    const toWorld = worldKeyOf(targetPath)
+    if (toWorld !== worldKeyOf(pathname)) {
+      const targetCommunity =
+        (spaceId ? communities.find((c) => c.id === spaceId) : null) ??
+        communities.find((c) => targetPath === `/c/${c.slug}` || targetPath.startsWith(`/c/${c.slug}/`))
+      if (targetCommunity) {
+        triggerWorldTransition({
+          href: targetPath,
+          name: targetCommunity.name,
+          iconUrl: targetCommunity.avatarImage ?? null,
+          iconColor: targetCommunity.theme.primary,
+          iconKind: 'community',
+          bgColor: dark ? undefined : targetCommunity.theme.bg,
+        })
+      } else if (
+        homeSpace &&
+        (targetPath === `/h/${homeSpace.slug}` || targetPath.startsWith(`/h/${homeSpace.slug}/`))
+      ) {
+        triggerWorldTransition({
+          href: targetPath,
+          name: homeSpace.name,
+          iconUrl: user?.avatarImage ?? null,
+          iconColor: user?.avatarColor ?? homeSpace.theme.primary,
+          iconKind: 'home',
+          bgColor: dark ? undefined : homeSpace.theme.bg,
+        })
+      } else if (toWorld === 'site:hicomu') {
+        triggerWorldTransition({
+          href: targetPath,
+          name: 'HiComu',
+          iconKind: 'site',
+          bgColor: dark ? '#111822' : '#F4F7FA',
+          textColor: dark ? '#E2ECF5' : '#162538',
+        })
+      } else {
+        triggerWorldTransition({ href: targetPath })
+      }
+    }
+
     pendingTimerRef.current = window.setTimeout(() => {
       setPendingNav(null)
       pendingTimerRef.current = null
@@ -398,6 +441,7 @@ export function Shell({
     : null
   const switchSpace = current ?? selected
   const isExplore = effectivePathname === '/explore' || effectivePathname.startsWith('/explore/')
+  const inMessageDetail = effectivePathname.startsWith('/messages/')
   const inLayoutStudio = /^\/(?:c\/[^/]+|h\/[^/]+|explore)\/settings\/layout(?:\/|$)/.test(pathname || '')
   const styleSpace = isExplore && exploreSpace ? exploreSpace : switchSpace
   const communityHref = user && switchSpace ? `/c/${switchSpace.slug}` : '/communities'
@@ -421,21 +465,26 @@ export function Shell({
 
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && systemDark)
 
-  // Inside a community (or a DM under the selected community) the page wears that
-  // community's colours. Personal dark mode wins on background/surface/text (readability
-  // beats atmosphere) while the community primary and radius still identify the place.
-  const vars: CssVars = styleSpace
+  // "骨相归系统，天色包整屏":
+  // Inside a community page (/c/[slug]) or community group chat (/messages/c/[slug]),
+  // that community's theme wraps the whole shell. Outside communities (探索 / 消息 / 我的),
+  // HiComu's unified Mist Blue + Deep Sea Blue palette owns the chrome.
+  const vars: CssVars = current
     ? {
-        '--hc-primary': styleSpace.theme.primary,
-        '--hc-bg': dark ? PERSONAL_BG.dark : styleSpace.theme.bg,
-        '--hc-surface': dark ? PERSONAL_SURFACE.dark : styleSpace.theme.surface,
-        '--hc-text': dark ? PERSONAL_TEXT.dark : styleSpace.theme.text,
-        '--hc-radius': `${styleSpace.theme.radius}px`,
+        '--hc-primary': current.theme.primary,
+        '--hc-primary-fg': '#ffffff',
+        '--hc-bg': dark ? PERSONAL_BG.dark : current.theme.bg,
+        '--hc-surface': dark ? PERSONAL_SURFACE.dark : current.theme.surface,
+        '--hc-text': dark ? PERSONAL_TEXT.dark : current.theme.text,
+        '--hc-radius': `${current.theme.radius}px`,
       }
     : {
+        '--hc-primary': dark ? PERSONAL_PRIMARY.dark : PERSONAL_PRIMARY.light,
+        '--hc-primary-fg': dark ? PERSONAL_PRIMARY_FG.dark : PERSONAL_PRIMARY_FG.light,
         '--hc-bg': dark ? PERSONAL_BG.dark : PERSONAL_BG.light,
         '--hc-surface': dark ? PERSONAL_SURFACE.dark : PERSONAL_SURFACE.light,
         '--hc-text': dark ? PERSONAL_TEXT.dark : PERSONAL_TEXT.light,
+        '--hc-radius': '14px',
       }
 
   return (
@@ -443,6 +492,7 @@ export function Shell({
       ref={appRef}
       className="hc-app"
       data-theme={dark ? 'dark' : 'light'}
+      data-world-transition={prefs.worldTransition === false ? 'off' : 'on'}
       data-density="comfortable"
       data-side-expanded={sideExpanded ? 'true' : 'false'}
       data-personal-chrome={personalSkin?.chromeLayout === 'topbar' ? 'topbar' : undefined}
@@ -474,13 +524,8 @@ export function Shell({
       <ImageLightbox />
       <ScrollRestoration />
       <RefreshOnReturn />
-      {user ? <SiteAnnouncement paused={tourActive} /> : null}
-      {user ? (
-        <SiteOnboardingTour
-          initialDone={Boolean(prefs.onboardingDone)}
-          onActiveChange={setTourActive}
-        />
-      ) : null}
+      {user ? <SiteAnnouncement /> : null}
+      {user ? <GentleWhisper enabled={prefs.gentleReminders !== false} /> : null}
       <div className="hc-frame">
         <SideNav
           current={switchSpace}
@@ -508,7 +553,7 @@ export function Shell({
           <header className="hc-topbar" data-signed-in={user ? 'true' : 'false'}>
             <div className="hc-topbar-left">
               {/* The switcher is the top bar's job on narrow screens OR when a space skin uses `topbar` chrome. */}
-              <span className="hc-topbar-switcher" data-tour="nav-switcher">
+              <span className="hc-topbar-switcher">
                 {switchSpace ? (
                   <CommunitySwitcher
                     current={switchSpace}
@@ -536,7 +581,6 @@ export function Shell({
                       key={tab.href}
                       href={href}
                       className={active ? 'hc-topbar-link hc-topbar-link-on' : 'hc-topbar-link'}
-                      data-tour={`nav-${tab.icon}`}
                       onClick={(event) => {
                         if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                           startNavigate(href)
@@ -591,7 +635,6 @@ export function Shell({
                         ? '关闭创作模式'
                         : '开启创作模式'
                   }
-                  data-tour="nav-creator"
                 >
                   <CreatorSparkleIcon />
                   {creatorBusy && (!creatorMode || !creatorOpen) ? (
@@ -603,7 +646,6 @@ export function Shell({
                   className="hc-topbar-avatar-link"
                   aria-label={`前往个人中心：${user.displayName}`}
                   title={user.displayName}
-                  data-tour="nav-user"
                   onClick={(event) => {
                     if (
                       !event.defaultPrevented &&
@@ -649,15 +691,17 @@ export function Shell({
               children
             )}
           </main>
-          <BottomTabs
-            signedIn={Boolean(user)}
-            showExplore={prefs.explore}
-            unreadMessages={liveUnread}
-            personalTabs={personalTabs}
-            activePathname={effectivePathname}
-            communityHref={communityHref}
-            onNavigateStart={startNavigate}
-          />
+          {!inMessageDetail ? (
+            <BottomTabs
+              signedIn={Boolean(user)}
+              showExplore={prefs.explore}
+              unreadMessages={liveUnread}
+              personalTabs={personalTabs}
+              activePathname={effectivePathname}
+              communityHref={communityHref}
+              onNavigateStart={startNavigate}
+            />
+          ) : null}
         </div>
       </div>
       {user && personalDocks.length > 0 ? (

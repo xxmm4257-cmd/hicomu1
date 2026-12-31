@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
 import { optionalUser } from '@/lib/session'
 import { listCommunitiesForUser, getMembership, getExploreSpace, getHomeForUser } from '@/lib/communities'
 import { getPrefs } from '@/lib/prefs'
@@ -26,8 +27,11 @@ const GUEST_PREFS: Prefs = {
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await optionalUser()
-  const communities = user ? await listCommunitiesForUser(user.username) : []
-  const prefs = user ? await getPrefs(user.username) : GUEST_PREFS
+  if (!user) {
+    redirect('/')
+  }
+  const communities = await listCommunitiesForUser(user.username)
+  const prefs = await getPrefs(user.username)
 
   const roles: Record<string, CommunityRole> = {}
   /** Which plugin nav routes the switcher may preserve when changing community. */

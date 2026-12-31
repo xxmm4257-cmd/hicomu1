@@ -108,7 +108,7 @@ export const officialPlugins: Record<string, PluginManifest> = {
     storage: { scope: 'community', quotaBytes: 50 * 1024 * 1024 },
     configSchema: { type: 'object', properties: {} },
     visibility: { default: 'members', max: 'public' },
-    supportsAnonymous: false,
+    supportsAnonymous: true,
     core: false,
   },
   'text-block': {

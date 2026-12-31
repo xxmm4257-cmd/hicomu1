@@ -11,6 +11,7 @@ import { publishedPortalView } from '@/lib/portal-layout'
 import { findUser } from '@/lib/users'
 import { buildDoorstepForHome } from '@/lib/roam'
 import { BackLink } from '@/components/BackLink'
+import { StayTracker } from '@/components/StayTracker'
 import { DoorstepView } from '@/components/DoorstepView'
 import { PortalModules } from '@/components/PortalModules'
 import { PortalGrid } from '@/components/PortalGrid'
@@ -144,6 +145,7 @@ export default async function HomePage({
       ) : null}
 
       <div className="hc-portal-align-body">
+        <StayTracker targetType="home" targetId={home.slug} disabled={isOwner} />
         {layouts ? (
           <PortalGrid
             space={home}

@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/session'
 import { getCommunityBySlug, getMembership } from '@/lib/communities'
 import { loadCommunityManifest, loadCommunityPluginRuntime } from '@/lib/plugins/host'
 import { BackLink } from '@/components/BackLink'
+import { StayTracker } from '@/components/StayTracker'
 import CommunityPluginFrame from '@/components/CommunityPluginFrame'
 
 /**
@@ -32,6 +33,7 @@ export default async function CommunityPluginPage({
 
   return (
     <section>
+      <StayTracker targetType="plugin" targetId={runtime.plugin.id} spaceId={community.id} />
       <div className="hc-page-head">
         <BackLink fallback={`/c/${community.slug}`} label={community.name} />
       </div>

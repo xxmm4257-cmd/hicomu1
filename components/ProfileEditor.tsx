@@ -29,12 +29,14 @@ export function ProfileEditor({
     displayName: string
     avatarColor: string
     avatarImage: string | null
+    signature: string
     tags: string[]
   }
 }) {
   const [displayName, setDisplayName] = useState(initial.displayName)
   const [avatarColor, setAvatarColor] = useState(initial.avatarColor)
   const [avatarImage, setAvatarImage] = useState<string | null>(initial.avatarImage)
+  const [signature, setSignature] = useState(initial.signature)
   const [tags, setTags] = useState<string[]>(initial.tags)
   const [tagDraft, setTagDraft] = useState('')
   const [busy, setBusy] = useState<'image' | 'save' | 'remove' | null>(null)
@@ -126,7 +128,7 @@ export function ProfileEditor({
       const res = await fetch('/api/auth/me', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ displayName, avatarColor, tags: nextTags }),
+        body: JSON.stringify({ displayName, avatarColor, signature, tags: nextTags }),
       })
       if (!res.ok) {
         setError(await errorText(res, '保存失败，请稍后再试'))
@@ -195,6 +197,17 @@ export function ProfileEditor({
           maxLength={32}
           onChange={(event) => setDisplayName(event.target.value)}
           placeholder="别人看到的名字"
+        />
+      </label>
+      <label className="hc-field">
+        个性签名
+        <textarea
+          className="hc-textarea"
+          value={signature}
+          maxLength={200}
+          rows={2}
+          onChange={(event) => setSignature(event.target.value)}
+          placeholder="写一句签名，会同步显示在你的家和串门门牌上"
         />
       </label>
       <label className="hc-field">

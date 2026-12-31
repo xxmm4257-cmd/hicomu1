@@ -126,7 +126,6 @@ export function BottomTabs({
             href={href}
             className={on ? 'hc-tab hc-tab-active' : 'hc-tab'}
             aria-current={on ? 'page' : undefined}
-            data-tour={`nav-${tab.icon}`}
             onClick={(event) => {
               if (isPlainClick(event)) onNavigateStart?.(href)
             }}

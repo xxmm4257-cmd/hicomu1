@@ -36,6 +36,8 @@ describe('support services', () => {
       explore: true,
       allowRoam: true,
       allowAnonLetters: true,
+      worldTransition: true,
+      gentleReminders: true,
       onboardingDone: false,
       perSpace: {},
     })

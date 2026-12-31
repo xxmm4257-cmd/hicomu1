@@ -1,5 +1,6 @@
 import { apiError, assertSameOrigin, json } from '../../../../lib/http'
 import { userFromRequest } from '../../../../lib/session'
+import { ensureHomeForUser, updateSpace } from '../../../../lib/communities'
 import { publicUser, updateProfile } from '../../../../lib/users'
 
 export async function GET(request: Request) {
@@ -28,7 +29,7 @@ export async function PATCH(request: Request) {
     return apiError('unauthorized', '未登录', 401)
   }
 
-  let body: { displayName?: unknown; avatarColor?: unknown; tags?: unknown }
+  let body: { displayName?: unknown; avatarColor?: unknown; signature?: unknown; tags?: unknown }
   try {
     const parsed = (await request.json()) as unknown
     if (!parsed || typeof parsed !== 'object') return apiError('invalid_input', '请求格式错误', 400)
@@ -43,6 +44,13 @@ export async function PATCH(request: Request) {
       avatarColor: body.avatarColor,
       tags: body.tags,
     })
+    if (typeof body.signature === 'string') {
+      const nextIntro = body.signature.trim().slice(0, 200)
+      const home = await ensureHomeForUser(actor.username, updated.displayName)
+      await updateSpace(home.id, (space) => {
+        space.intro = nextIntro
+      })
+    }
     return json({ user: publicUser(updated) })
   } catch (error) {
     const code = (error as Error).message

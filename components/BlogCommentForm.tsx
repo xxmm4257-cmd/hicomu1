@@ -14,6 +14,7 @@ export function BlogCommentForm({
   postId: string
 }) {
   const [body, setBody] = useState('')
+  const [anonymous, setAnonymous] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const router = useRouter()
@@ -27,7 +28,7 @@ export function BlogCommentForm({
       const res = await fetch(`${endpointBase}/blog/comments`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ postId, body }),
+        body: JSON.stringify({ postId, body, anonymous }),
       })
       if (!res.ok) {
         setError(res.status === 400 ? '评论不能为空或太长' : '发表失败，请稍后再试')
@@ -48,14 +49,25 @@ export function BlogCommentForm({
         className="hc-input"
         value={body}
         onChange={(event) => setBody(event.target.value)}
-        placeholder="说点什么…"
+        placeholder={anonymous ? '留一张未署名的纸条…' : '说点什么…'}
         aria-label="评论"
       />
       <div className="hc-comment-form-foot">
-        {error ? <span className="hc-error">{error}</span> : null}
-        <button className="hc-button" type="button" disabled={busy || !body.trim()} onClick={() => void submit()}>
-          {busy ? '发表中…' : '发表评论'}
-        </button>
+        <label className="hc-comment-anon">
+          <input
+            type="checkbox"
+            checked={anonymous}
+            disabled={busy}
+            onChange={(event) => setAnonymous(event.target.checked)}
+          />
+          <span>匿名（未署名纸条）</span>
+        </label>
+        <div className="hc-comment-form-actions">
+          {error ? <span className="hc-error">{error}</span> : null}
+          <button className="hc-button" type="button" disabled={busy || !body.trim()} onClick={() => void submit()}>
+            {busy ? '发表中…' : anonymous ? '留下纸条' : '发表评论'}
+          </button>
+        </div>
       </div>
     </div>
   )

@@ -324,7 +324,7 @@ export async function publishBlogToSpaces(input: {
         spaceId: target.id,
         pluginId: 'blog',
         authorUsername: actor.username,
-        anonymous: false,
+        anonymous: target.kind === 'community' ? Boolean(item.anonymous) : false,
         visibility: item.visibility,
         body: copied.body,
         media: copied.media,
@@ -363,6 +363,7 @@ export async function syncBlogPlacements(input: {
   body: string
   category?: string
   visibility?: ContentVisibility
+  anonymous?: boolean
 }): Promise<void> {
   if (input.item.authorUsername !== input.actor.username) throw new Error('forbidden')
   const originalId = originalOf(input.item)
@@ -398,6 +399,9 @@ export async function syncBlogPlacements(input: {
         mediaMap: copied.mediaMap,
         ...(input.category !== undefined ? { category: input.category } : {}),
         ...(targetVisibility !== undefined ? { visibility: targetVisibility } : {}),
+        ...(input.anonymous !== undefined && space.kind === 'community'
+          ? { anonymous: input.anonymous }
+          : {}),
       })
     }
   }

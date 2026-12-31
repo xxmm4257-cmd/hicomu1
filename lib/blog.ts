@@ -59,7 +59,8 @@ export async function getBlogPost(spaceId: string, postId: string): Promise<Cont
 /**
  * A public blog is readable without joining: the community must be public AND the post
  * itself must be public. Members keep the normal member rules; this is the extra door
- * that `/explore` links into. Anonymous public posts never exist, but the guard stays.
+ * that `/explore` links into. Community blogs may be published as "佚名" (`anonymous: true`)
+ * while remaining publicly readable; `projectContent` strips author identity for viewers.
  */
 export function publicBlogReadable(
   community: Space,
@@ -70,8 +71,7 @@ export function publicBlogReadable(
     !membership &&
     community.kind === 'community' &&
     community.visibility === 'public' &&
-    post.visibility === 'public' &&
-    !post.anonymous
+    post.visibility === 'public'
   )
 }
 
@@ -88,8 +88,7 @@ export async function listPublicBlogComments(
       (item) =>
         item.parentId === postId &&
         !item.hiddenAt &&
-        item.visibility === 'public' &&
-        !item.anonymous,
+        item.visibility === 'public',
     )
     .sort((left, right) => left.createdAt - right.createdAt)
     .slice(0, 500)
@@ -108,6 +107,7 @@ export async function createBlogPost(input: {
   body: string
   media: string[]
   visibility: ContentVisibility
+  anonymous?: boolean
   category?: string
 }): Promise<Content> {
   if (!input.title.trim()) throw new Error('empty_title')
@@ -119,7 +119,7 @@ export async function createBlogPost(input: {
     title: input.title,
     body: input.body,
     media: input.media,
-    anonymous: false,
+    anonymous: Boolean(input.anonymous && input.community.kind === 'community'),
     visibility: input.visibility,
     format: 'markdown',
     ...(input.category ? { category: input.category } : {}),
@@ -155,6 +155,7 @@ export async function createBlogComment(input: {
   viewer: User
   membership: Membership | null
   body: string
+  anonymous?: boolean
 }): Promise<Content> {
   if (!canViewContent(input.post, input.viewer)) throw new Error('forbidden')
   const body = input.body.trim()
@@ -165,7 +166,7 @@ export async function createBlogComment(input: {
     author: input.author,
     body,
     media: [],
-    anonymous: false,
+    anonymous: Boolean(input.anonymous),
     // A comment inherits the post's audience: commenting never widens who can read it.
     visibility: input.post.visibility,
     parentId: input.post.id,
@@ -192,6 +193,7 @@ export async function updateBlogPost(input: {
   category?: string
   plugin?: PluginManifest
   visibility?: ContentVisibility
+  anonymous?: boolean
 }): Promise<Content> {
   if (!input.title.trim()) throw new Error('empty_title')
   if (input.category !== undefined && !isBlogCategory(input.category)) throw new Error('invalid_category')
@@ -205,6 +207,7 @@ export async function updateBlogPost(input: {
     ...(input.category !== undefined ? { category: input.category } : {}),
     ...(input.plugin ? { plugin: input.plugin } : {}),
     ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+    ...(input.anonymous !== undefined ? { anonymous: input.anonymous } : {}),
   })
 }
 

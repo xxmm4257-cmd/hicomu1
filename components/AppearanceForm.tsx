@@ -26,7 +26,12 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
   const router = useRouter()
 
   async function save(
-    patch: Partial<Pick<Prefs, 'theme' | 'explore' | 'allowRoam' | 'allowAnonLetters'>>,
+    patch: Partial<
+      Pick<
+        Prefs,
+        'theme' | 'explore' | 'allowRoam' | 'allowAnonLetters' | 'worldTransition' | 'gentleReminders'
+      >
+    >,
   ) {
     const previous = prefs
     const next: Prefs = { ...prefs, ...patch, density: 'comfortable' }
@@ -44,6 +49,8 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
           explore: next.explore,
           allowRoam: next.allowRoam ?? true,
           allowAnonLetters: next.allowAnonLetters ?? true,
+          worldTransition: next.worldTransition ?? true,
+          gentleReminders: next.gentleReminders ?? true,
         }),
       })
       if (!res.ok) {
@@ -97,6 +104,32 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
         显示「探索」
       </label>
       <p className="hc-hint">关掉后，导航栏里就不显示「探索」了。</p>
+
+      <label className="hc-checkbox" style={{ marginTop: 10 }}>
+        <input
+          type="checkbox"
+          checked={prefs.worldTransition !== false}
+          disabled={status === 'saving'}
+          onChange={(event) => save({ worldTransition: event.target.checked })}
+        />
+        跨世界转场幕布
+      </label>
+      <p className="hc-hint">
+        在社区、个人主页和探索之间切换时展示过渡幕布；关掉后平时静默秒切，仅加载偏慢时才会出现。
+      </p>
+
+      <label className="hc-checkbox" style={{ marginTop: 10 }}>
+        <input
+          type="checkbox"
+          checked={prefs.gentleReminders !== false}
+          disabled={status === 'saving'}
+          onChange={(event) => save({ gentleReminders: event.target.checked })}
+        />
+        不催促的温和提醒
+      </label>
+      <p className="hc-hint">
+        深夜进入或连续停留较久时，在角落轻放一句问候或星星入口；关掉后完全静默。
+      </p>
 
       <h2 className="hc-section-title" style={{ marginTop: 22 }}>
         串门与匿名信

@@ -133,8 +133,7 @@ export function publicQaReadable(
     !membership &&
     community.kind === 'community' &&
     community.visibility === 'public' &&
-    question.visibility === 'public' &&
-    !question.anonymous
+    question.visibility === 'public'
   )
 }
 
@@ -148,8 +147,7 @@ export async function listPublicQaAnswers(
       (item) =>
         item.parentId === questionId &&
         !item.hiddenAt &&
-        item.visibility === 'public' &&
-        !item.anonymous,
+        item.visibility === 'public',
     )
     .sort((left, right) => left.createdAt - right.createdAt)
     .slice(0, 200)
@@ -182,23 +180,27 @@ export async function createQaQuestion(input: {
   plugin: PluginManifest
   author: User
   title: string
-  body: string
+  body?: string
   anonymous: boolean
   visibility: 'members' | 'public'
   category?: string
+  pollOptions?: string[]
 }): Promise<Content> {
-  if (!input.title.trim()) throw new Error('empty_title')
+  const title = input.title.trim()
+  if (!title) throw new Error('empty_title')
   if (input.category !== undefined && !isQACategory(input.category)) throw new Error('invalid_category')
+  const body = input.body?.trim() || title
   return createContent({
     community: input.community,
     plugin: input.plugin,
     author: input.author,
-    title: input.title,
-    body: input.body,
+    title,
+    body,
     media: [],
     anonymous: input.anonymous,
     visibility: input.visibility,
     ...(input.category ? { category: input.category } : {}),
+    ...(input.pollOptions && input.pollOptions.length > 0 ? { pollOptions: input.pollOptions } : {}),
   })
 }
 

@@ -5,6 +5,7 @@ import { assertPluginEnabled } from '@/lib/plugins/host'
 import { canRunProgram, getProgram, getProgramVersion } from '@/lib/programs'
 import { publicProgramReadable } from '@/lib/program-public'
 import { ProgramPlayer } from '@/components/ProgramPlayer'
+import { StayTracker } from '@/components/StayTracker'
 
 export default async function ProgramRunPage({
   params,
@@ -41,15 +42,24 @@ export default async function ProgramRunPage({
   const version = await getProgramVersion(community.id, programId, slot)
   if (!version) notFound()
 
+  const isMine = Boolean(user && program.owner === user.username)
   return (
-    <ProgramPlayer
-      spaceId={community.id}
-      slug={community.slug}
-      communityName={community.name}
-      programId={program.id}
-      title={version.title}
-      slot={slot}
-      mine={Boolean(user && program.owner === user.username)}
-    />
+    <>
+      <StayTracker
+        targetType="plugin"
+        targetId={program.id}
+        spaceId={community.id}
+        disabled={isMine}
+      />
+      <ProgramPlayer
+        spaceId={community.id}
+        slug={community.slug}
+        communityName={community.name}
+        programId={program.id}
+        title={version.title}
+        slot={slot}
+        mine={isMine}
+      />
+    </>
   )
 }

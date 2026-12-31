@@ -37,8 +37,17 @@ export const p = {
   spaceProgramShared: (spaceId: string) => path.join(dataDir(), 'spaces', spaceId, 'program-shared.json'),
   /** Blog likes + personal follows (comments live in the blog content log). */
   spaceBlogSocial: (spaceId: string) => path.join(dataDir(), 'spaces', spaceId, 'blog-social.json'),
+  /** Blog inline margin annotations, one file per post. */
+  spaceBlogAnnotations: (spaceId: string, postId: string) =>
+    path.join(dataDir(), 'spaces', spaceId, 'blog-annotations', `${postId}.json`),
   /** Q&A personal follows and the per-user seen watermark. */
   spaceQaSocial: (spaceId: string) => path.join(dataDir(), 'spaces', spaceId, 'qa-social.json'),
+  /** Q&A preset-option light polls per space. */
+  spaceQaPolls: (spaceId: string) => path.join(dataDir(), 'spaces', spaceId, 'qa-polls.json'),
+  /** Explore title-page editable "今日一句". */
+  exploreDailyQuote: () => path.join(dataDir(), 'explore-daily-quote.json'),
+  /** Explore colophon anonymous handwritten guestbook. */
+  exploreGuestbook: () => path.join(dataDir(), 'explore-guestbook.json'),
   spaceAudit: (spaceId: string) => path.join(dataDir(), 'spaces', spaceId, 'audit.jsonl'),
   /** One KV namespace per space × community plugin (quota enforced by lib/plugin-store). */
   spacePluginStore: (spaceId: string, pluginId: string) =>
@@ -58,6 +67,14 @@ export const p = {
     path.join(dataDir(), 'personal', username, 'plugin-data', `${pluginId}.json`),
   /** Per-user notification center feed (blog likes, comments, etc.). */
   userNotifications: (username: string) => path.join(dataDir(), 'personal', username, 'notifications.json'),
+  /** Per-user echo events (notes, deep stay, revisit, late night, star echo). */
+  userEchoEvents: (username: string) => path.join(dataDir(), 'personal', username, 'echo-events.json'),
+  /** Aggregate companion stay totals (no raw visit logs). */
+  stayTotals: () => path.join(dataDir(), 'stay-totals.json'),
+  /** Server-only anti-spam & revisit cooldown state (never exposed to clients). */
+  stayVisitStates: () => path.join(dataDir(), 'stay-visit-states.json'),
+  /** Site-wide origami star box ("折星星"). */
+  stars: () => path.join(dataDir(), 'stars.json'),
   dmThread: (threadId: string) => path.join(dataDir(), 'dm', `${threadId}.jsonl`),
   dmMedia: (threadId: string) => path.join(dataDir(), 'dm-media', threadId),
   /** Global profile avatars (not tied to a Space). */

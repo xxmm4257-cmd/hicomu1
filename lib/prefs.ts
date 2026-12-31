@@ -13,6 +13,8 @@ const DEFAULT: Prefs = {
   onboardingDone: false,
   allowRoam: true,
   allowAnonLetters: true,
+  worldTransition: true,
+  gentleReminders: true,
   perSpace: {},
 }
 
@@ -21,7 +23,17 @@ const MAX_HIDDEN_MODULES = 50
 const MAX_PER_COMMUNITY_BYTES = 32 * 1024
 
 export type PrefsPatch = Partial<
-  Pick<Prefs, 'theme' | 'density' | 'explore' | 'onboardingDone' | 'allowRoam' | 'allowAnonLetters'>
+  Pick<
+    Prefs,
+    | 'theme'
+    | 'density'
+    | 'explore'
+    | 'onboardingDone'
+    | 'allowRoam'
+    | 'allowAnonLetters'
+    | 'worldTransition'
+    | 'gentleReminders'
+  >
 > & {
   perSpace?: Prefs['perSpace']
 }
@@ -45,6 +57,12 @@ function validatePatch(patch: PrefsPatch): void {
     throw new Error('invalid_prefs')
   }
   if (patch.allowAnonLetters !== undefined && typeof patch.allowAnonLetters !== 'boolean') {
+    throw new Error('invalid_prefs')
+  }
+  if (patch.worldTransition !== undefined && typeof patch.worldTransition !== 'boolean') {
+    throw new Error('invalid_prefs')
+  }
+  if (patch.gentleReminders !== undefined && typeof patch.gentleReminders !== 'boolean') {
     throw new Error('invalid_prefs')
   }
   if (patch.perSpace !== undefined) {
@@ -105,6 +123,8 @@ export async function updatePrefs(username: string, patch: PrefsPatch): Promise<
       onboardingDone: patch.onboardingDone ?? current.onboardingDone ?? false,
       allowRoam: patch.allowRoam ?? current.allowRoam ?? true,
       allowAnonLetters: patch.allowAnonLetters ?? current.allowAnonLetters ?? true,
+      worldTransition: patch.worldTransition ?? current.worldTransition ?? true,
+      gentleReminders: patch.gentleReminders ?? current.gentleReminders ?? true,
       perSpace,
     }
     data.prefs[username] = next

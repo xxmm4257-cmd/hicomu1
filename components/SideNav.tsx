@@ -248,7 +248,7 @@ export function SideNav({
         onToggleExpand?.()
       }}
     >
-      <div className="hc-side-head" data-tour="nav-switcher">
+      <div className="hc-side-head">
         {expanded ? (
           <>
             <div className="hc-side-head-main">
@@ -327,7 +327,6 @@ export function SideNav({
                 aria-current={on ? 'page' : undefined}
                 aria-label={tab.label}
                 title={expanded ? undefined : tab.label}
-                data-tour={`nav-${tab.icon}`}
                 onClick={(event) => {
                   if (isPlainClick(event)) onNavigateStart?.(href)
                 }}
@@ -470,7 +469,6 @@ export function SideNav({
               aria-label={creatorTitle}
               aria-pressed={creatorActive}
               title={expanded ? undefined : creatorTitle}
-              data-tour="nav-creator"
             >
               <span className="hc-side-item-icon">
                 <CreatorSparkleIcon />
@@ -484,7 +482,6 @@ export function SideNav({
                 className="hc-side-item hc-side-user-item"
                 aria-label={`前往个人中心：${user.displayName}`}
                 title={expanded ? undefined : user.displayName}
-                data-tour="nav-user"
                 onClick={(event) => {
                   if (isPlainClick(event)) onNavigateStart?.('/me')
                 }}

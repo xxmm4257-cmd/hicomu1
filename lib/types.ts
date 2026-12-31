@@ -379,6 +379,8 @@ export interface CommunityPluginRecord {
   forkedFrom?: PluginForkOrigin
 }
 
+export type DriftBottleMode = 'none' | 'named' | 'anonymous'
+
 export interface Content {
   id: string
   spaceId: string
@@ -406,6 +408,10 @@ export interface Content {
   category?: string
   /** Moderator-picked featured timestamp (Q&A shelf); null/absent means not featured. */
   featuredAt?: number | null
+  /** Optional preset choices (2–4) for Q&A light polls. */
+  pollOptions?: string[]
+  /** Blog drift bottle state: `'none'` (default), `'named'`, or `'anonymous'`. */
+  driftBottle?: DriftBottleMode
   /**
    * Q&A answers point at their question. Absent/null means a top-level item; the feed and
    * blog never set it, and Q&A list reads filter on it.
@@ -436,6 +442,8 @@ export interface ContentView {
   format?: 'plain' | 'markdown'
   category?: string
   featuredAt?: number | null
+  pollOptions?: string[]
+  driftBottle?: DriftBottleMode
   parentId?: string | null
 }
 
@@ -659,6 +667,10 @@ export interface Prefs {
   allowRoam?: boolean
   /** Whether this user accepts incoming anonymous letters (default true). */
   allowAnonLetters?: boolean
+  /** Whether to show the cross-world transition curtain on fast switches (default true; slow loads >600ms always show it). */
+  worldTransition?: boolean
+  /** Whether to show unobtrusive late-night / long-session / seasonal whispers (default true). */
+  gentleReminders?: boolean
   perSpace: Record<string, { theme?: PrefTheme; density?: PrefDensity; hiddenModules?: string[] }>
 }
 

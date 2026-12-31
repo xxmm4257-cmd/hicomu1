@@ -71,10 +71,10 @@ async function countPublicItems(spaceId: string): Promise<{
       : Promise.resolve([]),
   ])
   const publicBlogCount = blogs.filter(
-    (item) => !item.parentId && item.visibility === 'public' && !item.hiddenAt && !item.anonymous,
+    (item) => !item.parentId && item.visibility === 'public' && !item.hiddenAt,
   ).length
   const publicQaCount = qas.filter(
-    (item) => !item.parentId && item.visibility === 'public' && !item.hiddenAt && !item.anonymous,
+    (item) => !item.parentId && item.visibility === 'public' && !item.hiddenAt,
   ).length
   const publicProgramCount = exploredPrograms(programs).length
   return { publicBlogCount, publicQaCount, publicProgramCount }

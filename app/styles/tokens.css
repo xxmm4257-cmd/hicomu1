@@ -1,29 +1,38 @@
-/* ---- Semantic Design Tokens & Base Reset (Tactile Cozy Palette) ---- */
+/* ---- Semantic Design Tokens & Base Reset (Mist Blue Paper + Deep Sea Blue Bone System) ---- */
 :root {
   color-scheme: light dark;
 
-  --hc-primary: #3b82f6;
-  --hc-bg: #f6f4ef;
-  --hc-surface: #fffdf9;
-  --hc-surface-elevated: #ffffff;
-  --hc-text: #1c1a17;
-  --hc-radius: 16px;
+  --bg-canvas: #F4F7FA;
+  --bg-surface: #EBF0F6;
+  --text-primary: #162538;
+  --text-secondary: #5C6F84;
+  --border-subtle: #D8E1EC;
+  --hc-invert-bg: #1E3A5F;
+  --hc-invert-text: #F4F7FA;
 
-  --hc-ink-2: color-mix(in oklab, var(--hc-text) 72%, transparent);
-  --hc-ink-3: color-mix(in oklab, var(--hc-text) 52%, transparent);
-  --hc-border: rgba(28, 24, 18, .075);
-  --hc-border-strong: rgba(28, 24, 18, .16);
-  --hc-hover: rgba(28, 24, 18, .04);
-  --hc-active: rgba(28, 24, 18, .075);
-  --hc-surface-subtle: rgba(28, 24, 18, .035);
-  --hc-input-bg: var(--hc-surface);
-  --hc-surface-highlight: rgba(255, 255, 255, .65);
+  --hc-primary: #1E3A5F;
+  --hc-primary-fg: #F4F7FA;
+  --hc-bg: var(--bg-canvas);
+  --hc-surface: var(--bg-surface);
+  --hc-surface-elevated: #F9FBFD;
+  --hc-text: var(--text-primary);
+  --hc-radius: 14px;
+
+  --hc-ink-2: var(--text-secondary);
+  --hc-ink-3: color-mix(in srgb, var(--text-secondary) 78%, transparent);
+  --hc-border: var(--border-subtle);
+  --hc-border-strong: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  --hc-hover: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+  --hc-active: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  --hc-surface-subtle: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+  --hc-input-bg: var(--bg-canvas);
+  --hc-surface-highlight: rgba(255, 255, 255, .55);
 
   --hc-primary-ink: var(--hc-primary);
-  --hc-primary-soft: color-mix(in oklab, var(--hc-primary) 9%, var(--hc-surface));
-  --hc-primary-tint: color-mix(in oklab, var(--hc-primary) 14%, var(--hc-surface));
-  --hc-primary-hover: color-mix(in oklab, var(--hc-primary) 88%, #000);
-  --hc-primary-ring: color-mix(in oklab, var(--hc-primary) 24%, transparent);
+  --hc-primary-soft: color-mix(in srgb, var(--hc-primary) 10%, var(--hc-surface));
+  --hc-primary-tint: color-mix(in srgb, var(--hc-primary) 15%, var(--hc-surface));
+  --hc-primary-hover: color-mix(in srgb, var(--hc-primary) 88%, #000);
+  --hc-primary-ring: color-mix(in srgb, var(--hc-primary) 24%, transparent);
 
   --hc-danger: #dc2626;
   --hc-warn: #d97706;
@@ -32,12 +41,12 @@
   --hc-warn-border: color-mix(in oklab, var(--hc-warn-accent) 24%, transparent);
   --hc-warn-ink: #b45309;
   --hc-success: #15803d;
-  --hc-scrim: rgba(16, 14, 12, .46);
+  --hc-scrim: rgba(15, 23, 34, .44);
 
-  --hc-shadow-xs: 0 1px 2px rgba(28, 24, 18, .035);
-  --hc-shadow-sm: 0 3px 12px rgba(28, 24, 18, .06), 0 1px 2px rgba(28, 24, 18, .035);
-  --hc-shadow-md: 0 12px 30px rgba(28, 24, 18, .11), 0 2px 6px rgba(28, 24, 18, .05);
-  --hc-shadow-lg: 0 22px 52px rgba(28, 24, 18, .17), 0 4px 12px rgba(28, 24, 18, .06);
+  --hc-shadow-xs: none;
+  --hc-shadow-sm: 0 2px 8px rgba(15, 23, 34, .05);
+  --hc-shadow-md: 0 10px 26px rgba(15, 23, 34, .09);
+  --hc-shadow-lg: 0 18px 42px rgba(15, 23, 34, .14);
 
   --hc-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --hc-dur: 160ms;
@@ -46,104 +55,130 @@
 /* Pages rendered outside `.hc-app` (/login, /register) follow OS dark mode cleanly. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --hc-bg: #141413;
-    --hc-surface: #1c1b19;
-    --hc-surface-elevated: #242320;
-    --hc-text: #eeece6;
-    --hc-ink-2: color-mix(in oklab, var(--hc-text) 76%, transparent);
-    --hc-ink-3: color-mix(in oklab, var(--hc-text) 52%, transparent);
-    --hc-border: rgba(255, 250, 240, .075);
-    --hc-border-strong: rgba(255, 250, 240, .16);
-    --hc-hover: rgba(255, 250, 240, .055);
-    --hc-active: rgba(255, 250, 240, .1);
-    --hc-surface-subtle: rgba(255, 250, 240, .045);
-    --hc-input-bg: rgba(255, 250, 240, .035);
-    --hc-surface-highlight: rgba(255, 250, 240, .045);
-    --hc-primary-ink: color-mix(in oklab, var(--hc-primary) 78%, #ffffff);
-    --hc-primary-soft: color-mix(in oklab, var(--hc-primary) 13%, var(--hc-surface));
-    --hc-primary-tint: color-mix(in oklab, var(--hc-primary) 20%, var(--hc-surface));
-    --hc-primary-hover: color-mix(in oklab, var(--hc-primary) 88%, #fff);
-    --hc-primary-ring: color-mix(in oklab, var(--hc-primary) 34%, transparent);
+    --bg-canvas: #111822;
+    --bg-surface: #182230;
+    --text-primary: #E2ECF5;
+    --text-secondary: #8A9EB5;
+    --border-subtle: #253345;
+    --hc-invert-bg: #7AA7E0;
+    --hc-invert-text: #0F1722;
+
+    --hc-primary: #7AA7E0;
+    --hc-primary-fg: #0F1722;
+    --hc-bg: var(--bg-canvas);
+    --hc-surface: var(--bg-surface);
+    --hc-surface-elevated: #1D293A;
+    --hc-text: var(--text-primary);
+    --hc-ink-2: var(--text-secondary);
+    --hc-ink-3: color-mix(in srgb, var(--text-secondary) 76%, transparent);
+    --hc-border: var(--border-subtle);
+    --hc-border-strong: color-mix(in srgb, var(--text-primary) 22%, transparent);
+    --hc-hover: color-mix(in srgb, var(--text-primary) 5.5%, transparent);
+    --hc-active: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    --hc-surface-subtle: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+    --hc-input-bg: color-mix(in srgb, var(--bg-canvas) 82%, var(--bg-surface));
+    --hc-surface-highlight: rgba(226, 236, 245, .04);
+    --hc-primary-ink: var(--hc-primary);
+    --hc-primary-soft: color-mix(in srgb, var(--hc-primary) 14%, var(--hc-surface));
+    --hc-primary-tint: color-mix(in srgb, var(--hc-primary) 20%, var(--hc-surface));
+    --hc-primary-hover: color-mix(in srgb, var(--hc-primary) 88%, #fff);
+    --hc-primary-ring: color-mix(in srgb, var(--hc-primary) 34%, transparent);
     --hc-danger: #f87171;
     --hc-warn: #fbbf24;
     --hc-warn-soft: rgba(245, 158, 11, .09);
     --hc-warn-border: rgba(245, 158, 11, .24);
     --hc-warn-ink: #fbbf24;
     --hc-success: #4ade80;
-    --hc-scrim: rgba(0, 0, 0, .64);
-    --hc-shadow-xs: 0 1px 2px rgba(0, 0, 0, .24);
-    --hc-shadow-sm: 0 3px 12px rgba(0, 0, 0, .32);
-    --hc-shadow-md: 0 12px 32px rgba(0, 0, 0, .48);
-    --hc-shadow-lg: 0 22px 56px rgba(0, 0, 0, .62);
+    --hc-scrim: rgba(6, 10, 16, .64);
+    --hc-shadow-xs: none;
+    --hc-shadow-sm: 0 2px 10px rgba(0, 0, 0, .24);
+    --hc-shadow-md: 0 10px 28px rgba(0, 0, 0, .38);
+    --hc-shadow-lg: 0 20px 48px rgba(0, 0, 0, .5);
   }
 }
 
 /* Inside `.hc-app`, explicit user theme preference always beats OS media query. */
 .hc-app[data-theme="light"] {
   color-scheme: light;
-  --hc-ink-2: color-mix(in oklab, var(--hc-text) 72%, transparent);
-  --hc-ink-3: color-mix(in oklab, var(--hc-text) 52%, transparent);
-  --hc-surface-elevated: #ffffff;
-  --hc-border: rgba(28, 24, 18, .075);
-  --hc-border-strong: rgba(28, 24, 18, .16);
-  --hc-hover: rgba(28, 24, 18, .04);
-  --hc-active: rgba(28, 24, 18, .075);
-  --hc-surface-subtle: rgba(28, 24, 18, .035);
-  --hc-input-bg: var(--hc-surface);
-  --hc-surface-highlight: rgba(255, 255, 255, .65);
+  --bg-canvas: #F4F7FA;
+  --bg-surface: #EBF0F6;
+  --text-primary: #162538;
+  --text-secondary: #5C6F84;
+  --border-subtle: #D8E1EC;
+  --hc-invert-bg: #1E3A5F;
+  --hc-invert-text: #F4F7FA;
+  --hc-primary-fg: #F4F7FA;
+  --hc-ink-2: var(--text-secondary);
+  --hc-ink-3: color-mix(in srgb, var(--text-secondary) 78%, transparent);
+  --hc-surface-elevated: #F9FBFD;
+  --hc-border: var(--border-subtle);
+  --hc-border-strong: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  --hc-hover: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+  --hc-active: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  --hc-surface-subtle: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+  --hc-input-bg: var(--bg-canvas);
+  --hc-surface-highlight: rgba(255, 255, 255, .55);
   --hc-primary-ink: var(--hc-primary);
-  --hc-primary-soft: color-mix(in oklab, var(--hc-primary) 9%, var(--hc-surface));
-  --hc-primary-tint: color-mix(in oklab, var(--hc-primary) 14%, var(--hc-surface));
-  --hc-primary-hover: color-mix(in oklab, var(--hc-primary) 88%, #000);
-  --hc-primary-ring: color-mix(in oklab, var(--hc-primary) 24%, transparent);
+  --hc-primary-soft: color-mix(in srgb, var(--hc-primary) 10%, var(--hc-surface));
+  --hc-primary-tint: color-mix(in srgb, var(--hc-primary) 15%, var(--hc-surface));
+  --hc-primary-hover: color-mix(in srgb, var(--hc-primary) 88%, #000);
+  --hc-primary-ring: color-mix(in srgb, var(--hc-primary) 24%, transparent);
   --hc-danger: #dc2626;
   --hc-warn: #d97706;
   --hc-warn-soft: color-mix(in oklab, var(--hc-warn-accent) 8%, var(--hc-surface));
   --hc-warn-border: color-mix(in oklab, var(--hc-warn-accent) 24%, transparent);
   --hc-warn-ink: #b45309;
   --hc-success: #15803d;
-  --hc-scrim: rgba(16, 14, 12, .46);
-  --hc-shadow-xs: 0 1px 2px rgba(28, 24, 18, .035);
-  --hc-shadow-sm: 0 3px 12px rgba(28, 24, 18, .06), 0 1px 2px rgba(28, 24, 18, .035);
-  --hc-shadow-md: 0 12px 30px rgba(28, 24, 18, .11), 0 2px 6px rgba(28, 24, 18, .05);
-  --hc-shadow-lg: 0 22px 52px rgba(28, 24, 18, .17), 0 4px 12px rgba(28, 24, 18, .06);
+  --hc-scrim: rgba(15, 23, 34, .44);
+  --hc-shadow-xs: none;
+  --hc-shadow-sm: 0 2px 8px rgba(15, 23, 34, .05);
+  --hc-shadow-md: 0 10px 26px rgba(15, 23, 34, .09);
+  --hc-shadow-lg: 0 18px 42px rgba(15, 23, 34, .14);
 }
 
 .hc-app[data-theme="dark"] {
   color-scheme: dark;
-  --hc-ink-2: color-mix(in oklab, var(--hc-text) 76%, transparent);
-  --hc-ink-3: color-mix(in oklab, var(--hc-text) 52%, transparent);
-  --hc-surface-elevated: #242320;
-  --hc-border: rgba(255, 250, 240, .075);
-  --hc-border-strong: rgba(255, 250, 240, .16);
-  --hc-hover: rgba(255, 250, 240, .055);
-  --hc-active: rgba(255, 250, 240, .1);
-  --hc-surface-subtle: rgba(255, 250, 240, .045);
-  --hc-input-bg: rgba(255, 250, 240, .035);
-  --hc-surface-highlight: rgba(255, 250, 240, .045);
-  --hc-primary-ink: color-mix(in oklab, var(--hc-primary) 78%, #ffffff);
-  --hc-primary-soft: color-mix(in oklab, var(--hc-primary) 13%, var(--hc-surface));
-  --hc-primary-tint: color-mix(in oklab, var(--hc-primary) 20%, var(--hc-surface));
-  --hc-primary-hover: color-mix(in oklab, var(--hc-primary) 88%, #fff);
-  --hc-primary-ring: color-mix(in oklab, var(--hc-primary) 34%, transparent);
+  --bg-canvas: #111822;
+  --bg-surface: #182230;
+  --text-primary: #E2ECF5;
+  --text-secondary: #8A9EB5;
+  --border-subtle: #253345;
+  --hc-invert-bg: #7AA7E0;
+  --hc-invert-text: #0F1722;
+  --hc-primary-fg: #0F1722;
+  --hc-ink-2: var(--text-secondary);
+  --hc-ink-3: color-mix(in srgb, var(--text-secondary) 76%, transparent);
+  --hc-surface-elevated: #1D293A;
+  --hc-border: var(--border-subtle);
+  --hc-border-strong: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  --hc-hover: color-mix(in srgb, var(--text-primary) 5.5%, transparent);
+  --hc-active: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  --hc-surface-subtle: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+  --hc-input-bg: color-mix(in srgb, var(--bg-canvas) 82%, var(--bg-surface));
+  --hc-surface-highlight: rgba(226, 236, 245, .04);
+  --hc-primary-ink: var(--hc-primary);
+  --hc-primary-soft: color-mix(in srgb, var(--hc-primary) 14%, var(--hc-surface));
+  --hc-primary-tint: color-mix(in srgb, var(--hc-primary) 20%, var(--hc-surface));
+  --hc-primary-hover: color-mix(in srgb, var(--hc-primary) 88%, #fff);
+  --hc-primary-ring: color-mix(in srgb, var(--hc-primary) 34%, transparent);
   --hc-danger: #f87171;
   --hc-warn: #fbbf24;
   --hc-warn-soft: rgba(245, 158, 11, .09);
   --hc-warn-border: rgba(245, 158, 11, .24);
   --hc-warn-ink: #fbbf24;
   --hc-success: #4ade80;
-  --hc-scrim: rgba(0, 0, 0, .64);
-  --hc-shadow-xs: 0 1px 2px rgba(0, 0, 0, .24);
-  --hc-shadow-sm: 0 3px 12px rgba(0, 0, 0, .32);
-  --hc-shadow-md: 0 12px 32px rgba(0, 0, 0, .48);
-  --hc-shadow-lg: 0 22px 56px rgba(0, 0, 0, .62);
+  --hc-scrim: rgba(6, 10, 16, .64);
+  --hc-shadow-xs: none;
+  --hc-shadow-sm: 0 2px 10px rgba(0, 0, 0, .24);
+  --hc-shadow-md: 0 10px 28px rgba(0, 0, 0, .38);
+  --hc-shadow-lg: 0 20px 48px rgba(0, 0, 0, .5);
 }
 
 /* Mirror resolved shell theme up to body for overscroll / rubber-band edges. */
-body:has(.hc-app[data-theme="dark"]) { background: #141413; }
-body:has(.hc-app[data-theme="light"]) { background: #f6f4ef; }
-body:has(.hc-app[data-space-tone="dark"]) { background: #141413; }
-body:has(.hc-app[data-space-tone="light"]) { background: #f6f4ef; }
+body:has(.hc-app[data-theme="dark"]) { background: #111822; }
+body:has(.hc-app[data-theme="light"]) { background: #F4F7FA; }
+body:has(.hc-app[data-space-tone="dark"]) { background: #111822; }
+body:has(.hc-app[data-space-tone="light"]) { background: #F4F7FA; }
 
 /* ---- Space-level "入乡随俗" Tone Harmonization ---- */
 .hc-app[data-space-tone="light"] {
@@ -244,5 +279,205 @@ button, a, input, select, textarea { touch-action: manipulation; }
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+
+/* ============================================================================
+ * Global Theme-Aware Route Transition (Color Easing + 2px Top Bar + Live Veil)
+ * ============================================================================ */
+body,
+.hc-app,
+.hc-col,
+.hc-main,
+.hc-side,
+.hc-topbar {
+  transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease;
+}
+
+.hc-route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 10010;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 220ms ease;
+}
+
+.hc-route-progress.is-finishing {
+  opacity: 0;
+}
+
+.hc-route-progress-bar {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  color: var(--hc-rt-bar, #3B82F6);
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor, 0 1px 4px color-mix(in srgb, currentColor 55%, transparent);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hc-route-veil {
+  position: fixed;
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  background: color-mix(in srgb, var(--hc-rt-bg, var(--bg-canvas, var(--hc-bg))) 90%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity 200ms ease;
+}
+
+.hc-route-veil.is-visible {
+  opacity: 1;
+  transition: opacity 150ms ease;
+}
+
+.hc-route-veil.is-interactive {
+  pointer-events: auto;
+}
+
+.hc-curtain-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--hc-rt-ink, var(--text-primary, var(--hc-text)));
+}
+
+.hc-curtain-icon-wrap {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: none;
+  transition: transform 200ms ease;
+}
+
+.hc-curtain-icon-wrap.is-rounded {
+  border-radius: 14px;
+}
+
+.hc-curtain-icon-wrap.is-circle {
+  border-radius: 999px;
+}
+
+.hc-curtain-icon-wrap.is-pulsing {
+  animation: hc-route-breathe 1.35s ease-in-out infinite;
+}
+
+.hc-curtain-hic-svg {
+  display: block;
+  width: 56px;
+  height: 56px;
+  color: var(--hc-rt-ink, var(--text-primary, var(--hc-text)));
+}
+
+.hc-curtain-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hc-curtain-icon-fallback {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hc-rt-ink, var(--text-primary, var(--hc-text)));
+  color: var(--hc-rt-bg, var(--bg-canvas, var(--hc-bg)));
+  font-family: var(--hc-font-serif, "Noto Serif SC", Georgia, serif);
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.hc-curtain-name {
+  margin: 2px 0 0;
+  font-family: var(--hc-font-serif, "Noto Serif SC", Georgia, serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--hc-rt-ink, var(--text-primary, var(--hc-text)));
+  user-select: none;
+}
+
+.hc-curtain-hint {
+  margin: 0;
+  min-height: 18px;
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--hc-rt-ink, var(--text-primary, var(--hc-text))) 64%, transparent);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  user-select: none;
+}
+
+.hc-curtain-hint.is-shown {
+  opacity: 1;
+}
+
+.hc-curtain-fallback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hc-curtain-fallback-btn {
+  appearance: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--hc-rt-ink, var(--text-primary)) 26%, transparent);
+  background: transparent;
+  color: var(--hc-rt-ink, var(--text-primary, var(--hc-text)));
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.hc-curtain-fallback-btn.is-primary {
+  background: var(--hc-rt-ink, var(--text-primary, var(--hc-text)));
+  color: var(--hc-rt-bg, var(--bg-canvas, var(--hc-bg)));
+  border-color: transparent;
+  font-weight: 600;
+}
+
+@keyframes hc-route-breathe {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .hc-app,
+  .hc-col,
+  .hc-main,
+  .hc-side,
+  .hc-topbar,
+  .hc-route-progress,
+  .hc-route-progress-bar,
+  .hc-route-veil,
+  .hc-curtain-hint {
+    transition: none;
+  }
+  .hc-curtain-icon-wrap.is-pulsing {
+    animation: none;
   }
 }
