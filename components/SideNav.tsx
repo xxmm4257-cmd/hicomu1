@@ -7,6 +7,7 @@ import type { CommunityRole, PublicUser, Space } from '@/lib/types'
 import { Avatar } from './Avatar'
 import { activeTab, NAV_TABS, NavIcon } from './BottomTabs'
 import { CommunitySwitcher } from './CommunitySwitcher'
+import { NewYearCountdown } from './NewYearCountdown'
 
 export interface SpaceNavItem {
   id: string
@@ -458,6 +459,11 @@ export function SideNav({
       <div className="hc-side-foot">
         {user ? (
           <>
+            <NewYearCountdown
+              variant="sidebar"
+              expanded={expanded}
+              onNavigateStart={(href) => onNavigateStart?.(href)}
+            />
             <button
               type="button"
               className={

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { NewYearCountdown } from '@/components/NewYearCountdown'
 
 /**
  * Pure guest Concept Landing Page (`/` and unauthenticated `/explore`):
@@ -11,6 +12,7 @@ export function GuestConceptPage({ quoteText }: { quoteText: string }) {
   return (
     <main className="hc-concept-page">
       <div className="hc-concept-stage">
+        <NewYearCountdown variant="guest" />
         <h1 className="hc-concept-wordmark">Hicomu</h1>
         <blockquote className="hc-concept-quote">{quoteText}</blockquote>
         <div className="hc-concept-actions">

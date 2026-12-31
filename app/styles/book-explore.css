@@ -3149,3 +3149,201 @@
   color: var(--text-primary, var(--hc-text));
   background: var(--hc-hover);
 }
+
+/* ============================================================================
+ * New Year Countdown ("冰山理论" — Dec 31 & Jan 1 only, zero layout shift)
+ * ============================================================================ */
+
+.hc-ny-digits {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: 0.04em;
+}
+
+.hc-ny-hero-wrap {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.hc-ny-hero-pill,
+.hc-ny-guest {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: color-mix(in srgb, var(--bg-surface, var(--hc-surface)) 72%, transparent);
+  color: var(--text-secondary, var(--hc-ink-2));
+  font-size: 12.5px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.hc-ny-guest {
+  margin-bottom: 16px;
+}
+
+.hc-ny-hero-pill {
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.hc-ny-hero-pill:hover,
+.hc-ny-hero-pill[aria-expanded="true"] {
+  color: var(--text-primary, var(--hc-text));
+  border-color: color-mix(in srgb, var(--text-primary, var(--hc-text)) 26%, transparent);
+  background: var(--bg-surface, var(--hc-surface));
+}
+
+.hc-ny-hero-pill.is-final,
+.hc-ny-guest.is-final {
+  color: var(--hc-invert-text, #F4F7FA);
+  background: var(--hc-invert-bg, #1E3A5F);
+  border-color: transparent;
+}
+
+.hc-ny-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 248px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: var(--bg-canvas, var(--hc-surface));
+  box-shadow: 0 12px 32px rgba(15, 23, 34, 0.12);
+  text-align: left;
+  z-index: 30;
+  animation: hcNyPopIn 160ms ease both;
+}
+
+.hc-app[data-theme="dark"] .hc-ny-popover {
+  background: var(--bg-surface, #182230);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+}
+
+.hc-ny-popover-copy {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary, var(--hc-ink-2));
+}
+
+.hc-ny-popover-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hc-ny-popover-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, var(--hc-border));
+  background: var(--bg-surface, var(--hc-surface));
+  color: var(--text-primary, var(--hc-text));
+  font-size: 13px;
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.hc-ny-popover-link:hover {
+  border-color: color-mix(in srgb, var(--text-primary, var(--hc-text)) 28%, transparent);
+}
+
+/* Sidebar compact countdown */
+.hc-ny-side {
+  color: var(--text-secondary, var(--hc-ink-2));
+}
+
+.hc-ny-side-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.hc-ny-side-prefix {
+  white-space: nowrap;
+}
+
+.hc-ny-side.is-final {
+  color: var(--hc-primary-ink, var(--text-primary));
+}
+
+/* Midnight gentle speck shower */
+.hc-ny-celebrate {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+
+.hc-ny-speck {
+  position: absolute;
+  top: -12px;
+  border-radius: 999px;
+  opacity: 0;
+  animation: hcNyFall 3s ease-in forwards;
+}
+
+.hc-ny-speck.is-blue {
+  background: #7AA7E0;
+}
+
+.hc-ny-speck.is-gold {
+  background: #D8C28A;
+}
+
+.hc-ny-speck.is-paper {
+  background: var(--text-primary, #162538);
+  opacity: 0.45;
+}
+
+@keyframes hcNyPopIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes hcNyFall {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.7);
+  }
+  12% {
+    opacity: 0.78;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(92vh) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hc-ny-celebrate {
+    display: none;
+  }
+  .hc-ny-popover {
+    animation: none;
+  }
+}

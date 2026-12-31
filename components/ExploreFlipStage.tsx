@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import type { DailyQuoteView } from '@/lib/explore-daily-quote'
 import type { ExploreFlipSlice } from '@/lib/explore-flip'
+import { NewYearCountdown } from '@/components/NewYearCountdown'
 
 const MAX_QUOTE_LEN = 80
 
@@ -212,6 +213,7 @@ export function ExploreFlipStage({
           </article>
         ) : (
           <div className="hc-book-titlepage-hero">
+            <NewYearCountdown variant="hero" />
             <h1 className="hc-book-wordmark">Hicomu</h1>
 
             <div className="hc-book-quote-wrap">
