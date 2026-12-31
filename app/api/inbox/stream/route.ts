@@ -49,7 +49,15 @@ export async function GET(request: Request) {
 
       const snapshotKey = (conversations: Conversation[]): string =>
         JSON.stringify(
-          conversations.map((c) => [c.id, c.unread, c.lastAt, c.lastBody, c.pinned, c.muted]),
+          conversations.map((c) => [
+            c.id,
+            c.unread,
+            c.lastAt,
+            c.lastBody,
+            c.pinned,
+            c.muted,
+            c.kind === 'anon' ? [c.revealed, c.hasPendingRequest, c.peerTags?.join(',') ?? null] : null,
+          ]),
         )
 
       async function push() {
@@ -74,10 +82,8 @@ export async function GET(request: Request) {
 
       stopHeartbeatRef.current = startHeartbeat(controller, close)
 
-      // Poll the backing files at the app's normal cadence and push only on change.
-      // True per-event push would need invalidation hooks through every write path; this
-      // gets the same UX for a fraction of the complexity.
-      const interval = setInterval(() => void push(), 3000)
+      // Poll the backing files at a responsive cadence and push only on change.
+      const interval = setInterval(() => void push(), 1500)
 
       // The request's abort signal fires when the client disconnects.
       request.signal.addEventListener('abort', () => {

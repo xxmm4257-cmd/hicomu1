@@ -1,15 +1,62 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   MAX_TEMPLATE_BYTES,
-  officialTemplates,
   parseTemplate,
   type Template,
 } from '@/lib/templates'
 
 const SLUG_RE = /^[a-z0-9-]{3,32}$/
+
+const PRIMARY_TEMPLATES = [
+  {
+    id: 'standard',
+    name: '群聊 + 动态',
+    desc: '聊天和日常动态',
+  },
+  {
+    id: 'blank',
+    name: '纯群聊',
+    desc: '先开个群，其他以后再加',
+  },
+  {
+    id: 'hc',
+    name: '综合小站',
+    desc: '博客、问答、小程序和群聊',
+  },
+] as const
+
+const EXTRA_TEMPLATES = [
+  { id: 'blog', name: '博客社区', desc: '群聊 + 动态 + 博客' },
+  { id: 'qa', name: '问答社区', desc: '群聊 + 动态 + 问答' },
+] as const
+
+const VISIBILITY_OPTIONS = [
+  { value: 'private', label: '私密', desc: '仅成员可见' },
+  { value: 'unlisted', label: '非公开', desc: '凭地址或邀请码' },
+  { value: 'public', label: '公开', desc: '可展示在探索页' },
+] as const
+
+function randomShortSlug(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
+  let out = 'c-'
+  for (let i = 0; i < 6; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)]
+  }
+  return out
+}
+
+function autoSlugFromName(name: string): string {
+  const ascii = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+  if (ascii.length >= 3 && SLUG_RE.test(ascii)) return ascii
+  return randomShortSlug()
+}
 
 async function errorText(res: Response, fallback: string): Promise<string> {
   try {
@@ -22,22 +69,25 @@ async function errorText(res: Response, fallback: string): Promise<string> {
 }
 
 /**
- * Create a community. The API answers `{error, message}` for both `slug_taken` and
- * `invalid_slug`, so failures land as the server's own sentence rather than a guess.
- * On success it remembers the new community as "current" (best effort) and navigates in.
+ * Lightweight community creation flow:
+ * Type a name, pick a starter card, and click Create — slug auto-generates and
+ * power-user fields (custom slug, extra presets, JSON template import) stay tucked
+ * cleanly inside Advanced Settings.
  */
 export function CreateCommunityForm() {
   const [name, setName] = useState('')
-  const [slug, setSlug] = useState('')
+  const [customSlug, setCustomSlug] = useState('')
   const [intro, setIntro] = useState('')
   const [visibility, setVisibility] = useState<'private' | 'unlisted' | 'public'>('private')
-  const [templateId, setTemplateId] = useState(officialTemplates[0].id)
+  const [templateId, setTemplateId] = useState<string>('standard')
   const [imported, setImported] = useState<Template | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const fileRef = useRef<HTMLInputElement | null>(null)
   const router = useRouter()
 
-  const filled = name.trim() !== '' && slug.trim() !== ''
+  const filled = name.trim() !== ''
+  const extraSelected = EXTRA_TEMPLATES.find((item) => item.id === templateId)
 
   async function loadTemplate(file: File | undefined) {
     setError('')
@@ -55,28 +105,39 @@ export function CreateCommunityForm() {
     }
   }
 
+  async function postCreate(slugToUse: string) {
+    return fetch('/api/communities', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: name.trim(),
+        slug: slugToUse,
+        intro: intro.trim(),
+        visibility,
+        templateId,
+        ...(imported ? { template: imported } : {}),
+      }),
+    })
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy || !filled) return
-    if (!SLUG_RE.test(slug.trim())) {
+    const manualSlug = customSlug.trim()
+    if (manualSlug && !SLUG_RE.test(manualSlug)) {
       setError('社区地址需为 3-32 位小写字母、数字或连字符')
       return
     }
     setError('')
     setBusy(true)
     try {
-      const res = await fetch('/api/communities', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          slug: slug.trim(),
-          intro: intro.trim(),
-          visibility,
-          templateId,
-          ...(imported ? { template: imported } : {}),
-        }),
-      })
+      let targetSlug = manualSlug || autoSlugFromName(name)
+      let res = await postCreate(targetSlug)
+      // If an auto-generated slug happened to collide, retry once with a fresh short code.
+      if (!res.ok && res.status === 409 && !manualSlug) {
+        targetSlug = randomShortSlug()
+        res = await postCreate(targetSlug)
+      }
       if (!res.ok) {
         setError(await errorText(res, '创建失败，请稍后再试'))
         return
@@ -87,7 +148,6 @@ export function CreateCommunityForm() {
         setError('创建失败：响应异常')
         return
       }
-      // Remember it as the current community; a failure here must not block entry.
       try {
         await fetch('/api/prefs/current-community', {
           method: 'POST',
@@ -107,101 +167,193 @@ export function CreateCommunityForm() {
   }
 
   return (
-    <section className="hc-card">
+    <section className="hc-card hc-new-comm-card">
       <h2 className="hc-section-title">创建社区</h2>
-      <form className="hc-form" onSubmit={submit}>
+      <form className="hc-form hc-new-comm-form" onSubmit={submit}>
         <label className="hc-field">
           社区名称
           <input
             className="hc-input"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value)
+              if (error) setError('')
+            }}
             placeholder="例如：深蓝小站"
             maxLength={40}
           />
         </label>
-        <label className="hc-field">
-          社区地址
-          <span className="hc-slug-row">
-            <span className="hc-slug-prefix">/c/</span>
-            <input
-              className="hc-input"
-              value={slug}
-              onChange={(event) => setSlug(event.target.value.toLowerCase())}
-              placeholder="my-community"
-              maxLength={32}
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          </span>
-        </label>
+
         <label className="hc-field">
           一句介绍
-          <textarea
-            className="hc-textarea"
+          <input
+            className="hc-input"
             value={intro}
             onChange={(event) => setIntro(event.target.value)}
-            placeholder="这个社区是做什么的？（可留空）"
-            rows={3}
+            placeholder="用一句话介绍这里（可留空）"
             maxLength={300}
           />
         </label>
-        <label className="hc-field">
-          模板
-          <select
-            className="hc-input"
-            value={templateId}
-            disabled={Boolean(imported)}
-            onChange={(event) => setTemplateId(event.target.value)}
-          >
-            {officialTemplates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.name}（{template.description}）
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="hc-field">
-          导入模板（可选）
-          <input
-            className="hc-input"
-            type="file"
-            accept="application/json,.json"
-            onChange={(event) => {
-              void loadTemplate(event.target.files?.[0])
-              event.target.value = ''
-            }}
-          />
-        </label>
-        {imported ? (
-          <p className="hc-hint hc-hint-strong">
-            已导入「{imported.name}」：{imported.plugins.map((plugin) => plugin.id).join('、')}。{' '}
-            <button className="hc-text-button" type="button" onClick={() => setImported(null)}>
-              取消导入
-            </button>
-          </p>
-        ) : null}
-        <label className="hc-field">
-          可见性
-          <select
-            className="hc-input"
-            value={visibility}
-            onChange={(event) => setVisibility(event.target.value as 'private' | 'unlisted' | 'public')}
-          >
-            <option value="private">私密（只有成员可见）</option>
-            <option value="unlisted">非公开（知道地址的人可申请）</option>
-            <option value="public">公开（内容可进入探索）</option>
-          </select>
-        </label>
+
+        <div className="hc-field">
+          <div className="hc-new-comm-label-row">
+            <span>初始形态</span>
+            {imported ? (
+              <span className="hc-new-comm-override-pill">
+                已导入「{imported.name}」
+                <button
+                  type="button"
+                  className="hc-new-comm-override-clear"
+                  onClick={() => setImported(null)}
+                  aria-label="取消导入模板"
+                >
+                  ×
+                </button>
+              </span>
+            ) : extraSelected ? (
+              <span className="hc-new-comm-override-pill">
+                已选：{extraSelected.name}
+              </span>
+            ) : null}
+          </div>
+          <div className="hc-new-comm-cards" role="radiogroup" aria-label="初始形态">
+            {PRIMARY_TEMPLATES.map((tpl) => {
+              const selected = !imported && templateId === tpl.id
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={Boolean(imported)}
+                  className={`hc-new-comm-choice${selected ? ' is-selected' : ''}`}
+                  onClick={() => setTemplateId(tpl.id)}
+                >
+                  <span className="hc-new-comm-choice-title">{tpl.name}</span>
+                  <span className="hc-new-comm-choice-desc">{tpl.desc}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="hc-field">
+          <span>可见性</span>
+          <div className="hc-new-comm-vis" role="radiogroup" aria-label="可见性">
+            {VISIBILITY_OPTIONS.map((opt) => {
+              const selected = visibility === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`hc-new-comm-choice hc-new-comm-choice-compact${selected ? ' is-selected' : ''}`}
+                  onClick={() => setVisibility(opt.value)}
+                >
+                  <span className="hc-new-comm-choice-title">{opt.label}</span>
+                  <span className="hc-new-comm-choice-desc">{opt.desc}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <details className="hc-new-comm-adv">
+          <summary className="hc-new-comm-adv-summary">
+            高级设置（自定义地址 / 更多模板 / 导入 JSON）
+          </summary>
+          <div className="hc-new-comm-adv-body">
+            <label className="hc-field">
+              自定义社区地址（留空自动生成）
+              <span className="hc-slug-row">
+                <span className="hc-slug-prefix">/c/</span>
+                <input
+                  className="hc-input"
+                  value={customSlug}
+                  onChange={(event) => {
+                    setCustomSlug(event.target.value.toLowerCase())
+                    if (error) setError('')
+                  }}
+                  placeholder="自动生成短地址，如 c-k8m2x9"
+                  maxLength={32}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </span>
+              <span className="hc-hint">3-32 位小写字母、数字或连字符，创建后不可修改。</span>
+            </label>
+
+            <div className="hc-field">
+              <span>更多模板预设</span>
+              <div className="hc-new-comm-extra-row">
+                {EXTRA_TEMPLATES.map((tpl) => {
+                  const selected = !imported && templateId === tpl.id
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      disabled={Boolean(imported)}
+                      className={`hc-new-comm-pill-btn${selected ? ' is-selected' : ''}`}
+                      onClick={() => setTemplateId(tpl.id)}
+                    >
+                      {tpl.name} · {tpl.desc}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="hc-field">
+              <span>导入模板文件（可选）</span>
+              <div className="hc-new-comm-import-row">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  onChange={(event) => {
+                    void loadTemplate(event.target.files?.[0])
+                    event.target.value = ''
+                  }}
+                />
+                <button
+                  type="button"
+                  className="hc-new-comm-pill-btn"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {imported ? `更换模板（${imported.name}）` : '选择模板 JSON'}
+                </button>
+                {imported ? (
+                  <button
+                    type="button"
+                    className="hc-text-button"
+                    onClick={() => setImported(null)}
+                  >
+                    取消导入
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </details>
+
         {error ? (
           <p className="hc-error" role="alert">
             {error}
           </p>
         ) : null}
-        <button className="hc-button" type="submit" disabled={busy || !filled}>
-          {busy ? '创建中…' : '创建'}
-        </button>
-        <p className="hc-hint">地址创建后不可修改。公开社区里，每条内容还可以单独选择是否公开。</p>
+
+        <div className="hc-new-comm-foot">
+          <button
+            className="hc-button hc-new-comm-submit"
+            type="submit"
+            disabled={busy || !filled}
+          >
+            {busy ? '创建中…' : '创建社区'}
+          </button>
+          <span className="hc-hint">公开社区里，每条内容也可以单独设成仅成员可见。</span>
+        </div>
       </form>
     </section>
   )

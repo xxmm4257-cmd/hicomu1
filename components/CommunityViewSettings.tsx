@@ -63,28 +63,30 @@ export function CommunityViewSettings({
   }
 
   return (
-    <details className="hc-card hc-view-settings">
+    <details className="hc-view-settings">
       <summary>我的视图</summary>
-      {modules.length === 0 ? (
-        <p className="hc-hint">这个社区还没有可隐藏的模块。</p>
-      ) : (
-        <>
-          <p className="hc-hint">只影响你自己。</p>
-          {modules.map((module) => (
-            <label key={module.id} className="hc-checkbox hc-view-option">
-              <input
-                type="checkbox"
-                checked={!isHidden(module)}
-                onChange={(event) => void toggle(module, event.target.checked)}
-                disabled={status === 'saving'}
-              />
-              显示「{module.title}」
-            </label>
-          ))}
-        </>
-      )}
-      {status === 'saved' ? <p className="hc-hint">已保存。</p> : null}
-      {status === 'error' ? <p className="hc-error">保存失败，请稍后再试。</p> : null}
+      <div className="hc-view-settings-panel">
+        {modules.length === 0 ? (
+          <p className="hc-hint" style={{ marginTop: 0 }}>这个社区还没有可隐藏的模块。</p>
+        ) : (
+          <>
+            <p className="hc-hint" style={{ marginTop: 0 }}>隐藏不想显示的模块（仅对你自己生效）。</p>
+            {modules.map((module) => (
+              <label key={module.id} className="hc-checkbox hc-view-option">
+                <input
+                  type="checkbox"
+                  checked={!isHidden(module)}
+                  onChange={(event) => void toggle(module, event.target.checked)}
+                  disabled={status === 'saving'}
+                />
+                显示「{module.title}」
+              </label>
+            ))}
+          </>
+        )}
+        {status === 'saved' ? <p className="hc-hint">已保存。</p> : null}
+        {status === 'error' ? <p className="hc-error">保存失败，请稍后再试。</p> : null}
+      </div>
     </details>
   )
 }

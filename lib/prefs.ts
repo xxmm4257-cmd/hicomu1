@@ -11,6 +11,8 @@ const DEFAULT: Prefs = {
   density: 'comfortable',
   explore: true,
   onboardingDone: false,
+  allowRoam: true,
+  allowAnonLetters: true,
   perSpace: {},
 }
 
@@ -18,7 +20,9 @@ const MAX_PER_COMMUNITY = 200
 const MAX_HIDDEN_MODULES = 50
 const MAX_PER_COMMUNITY_BYTES = 32 * 1024
 
-export type PrefsPatch = Partial<Pick<Prefs, 'theme' | 'density' | 'explore' | 'onboardingDone'>> & {
+export type PrefsPatch = Partial<
+  Pick<Prefs, 'theme' | 'density' | 'explore' | 'onboardingDone' | 'allowRoam' | 'allowAnonLetters'>
+> & {
   perSpace?: Prefs['perSpace']
 }
 
@@ -35,6 +39,12 @@ function validatePatch(patch: PrefsPatch): void {
   if (patch.density !== undefined && !DENSITIES.includes(patch.density)) throw new Error('invalid_prefs')
   if (patch.explore !== undefined && typeof patch.explore !== 'boolean') throw new Error('invalid_prefs')
   if (patch.onboardingDone !== undefined && typeof patch.onboardingDone !== 'boolean') {
+    throw new Error('invalid_prefs')
+  }
+  if (patch.allowRoam !== undefined && typeof patch.allowRoam !== 'boolean') {
+    throw new Error('invalid_prefs')
+  }
+  if (patch.allowAnonLetters !== undefined && typeof patch.allowAnonLetters !== 'boolean') {
     throw new Error('invalid_prefs')
   }
   if (patch.perSpace !== undefined) {
@@ -67,9 +77,13 @@ function assertWithinCaps(perSpace: Prefs['perSpace']): void {
   }
 }
 
+export async function loadAllPrefs(): Promise<Record<string, Prefs>> {
+  return (await load()).prefs
+}
+
 export async function getPrefs(username: string): Promise<Prefs> {
   const stored = (await load()).prefs[username]
-  // Older rows predate `explore`; default it on rather than making the feed vanish.
+  // Older rows predate newer booleans; default them on via freshDefault().
   return stored ? { ...freshDefault(), ...stored, perSpace: stored.perSpace ?? {} } : freshDefault()
 }
 
@@ -89,6 +103,8 @@ export async function updatePrefs(username: string, patch: PrefsPatch): Promise<
       density: patch.density ?? current.density,
       explore: patch.explore ?? current.explore,
       onboardingDone: patch.onboardingDone ?? current.onboardingDone ?? false,
+      allowRoam: patch.allowRoam ?? current.allowRoam ?? true,
+      allowAnonLetters: patch.allowAnonLetters ?? current.allowAnonLetters ?? true,
       perSpace,
     }
     data.prefs[username] = next

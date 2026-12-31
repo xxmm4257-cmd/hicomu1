@@ -14,6 +14,7 @@ import {
   saveCustomPapers,
   sendAnonymousLetters,
 } from '../lib/plugin-mailbox'
+import { createUser, updateProfile } from '../lib/users'
 
 const SPACE_ID = '55f499b6-fad8-48af-9f13-89922c618709'
 const PLUGIN_ID = 'cp-a1b2c3d4e5f6'
@@ -71,8 +72,45 @@ describe('lib/plugin-mailbox', () => {
     })
     expect(bobDetail.messages).toHaveLength(1)
     expect(bobDetail.messages[0].from).toBe('peer')
+    expect(bobDetail.peerTags).toEqual([])
+    expect(bobDetail.selfTags).toEqual([])
     expect(JSON.stringify(bobDetail)).not.toContain('alice')
     expect(await getAnonymousUnreadCount({ spaceId: SPACE_ID, pluginId: PLUGIN_ID, viewer: 'bob' })).toBe(0)
+  })
+
+  it('surfaces peer personal tags in anonymous threads without leaking identity', async () => {
+    await createUser({ username: 'alice', password: 'password123', displayName: 'AliceReal', avatarColor: '#3b82f6' })
+    await createUser({ username: 'bob', password: 'password123', displayName: 'BobReal', avatarColor: '#22c55e' })
+    await updateProfile('alice', { tags: ['独立音乐', '夜猫子'] })
+    await updateProfile('bob', { tags: ['摄影'] })
+
+    const sent = await sendAnonymousLetters({
+      spaceId: SPACE_ID,
+      pluginId: PLUGIN_ID,
+      sender: 'alice',
+      mode: 'pick',
+      to: ['bob'],
+      body: '带 tag 的匿名信',
+      communityMemberUsernames: MEMBERS,
+    })
+    const tid = sent.threadIds[0]
+
+    const bobList = await listAnonymousThreads({ spaceId: SPACE_ID, pluginId: PLUGIN_ID, viewer: 'bob' })
+    expect(bobList.threads[0].peerTags).toEqual(['独立音乐', '夜猫子'])
+    expect(bobList.threads[0].selfTags).toEqual(['摄影'])
+    expect(JSON.stringify(bobList)).not.toContain('alice')
+    expect(JSON.stringify(bobList)).not.toContain('AliceReal')
+
+    const aliceDetail = await getAnonymousThread({
+      spaceId: SPACE_ID,
+      pluginId: PLUGIN_ID,
+      viewer: 'alice',
+      threadId: tid,
+    })
+    expect(aliceDetail.peerTags).toEqual(['摄影'])
+    expect(aliceDetail.selfTags).toEqual(['独立音乐', '夜猫子'])
+    expect(JSON.stringify(aliceDetail)).not.toContain('bob')
+    expect(JSON.stringify(aliceDetail)).not.toContain('BobReal')
   })
 
   it('supports multi-recipient batch send as independent threads and continuous two-way replies', async () => {

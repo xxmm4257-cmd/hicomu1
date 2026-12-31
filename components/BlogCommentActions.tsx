@@ -6,12 +6,14 @@ import { useRouter } from 'next/navigation'
 /** Delete/restore one comment through the generic blog content route. */
 export function BlogCommentActions({
   spaceId,
+  apiBase,
   commentId,
   mine,
   canModerate,
   hidden,
 }: {
   spaceId: string
+  apiBase?: string
   commentId: string
   mine: boolean
   canModerate: boolean
@@ -20,13 +22,14 @@ export function BlogCommentActions({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const router = useRouter()
+  const endpointBase = apiBase ?? `/api/communities/${spaceId}`
 
   async function request(method: 'DELETE' | 'PATCH') {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      const res = await fetch(`/api/communities/${spaceId}/content/blog/${commentId}`, {
+      const res = await fetch(`${endpointBase}/content/blog/${commentId}`, {
         method,
         ...(method === 'PATCH'
           ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'restore' }) }

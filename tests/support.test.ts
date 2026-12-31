@@ -34,6 +34,9 @@ describe('support services', () => {
       theme: 'system',
       density: 'comfortable',
       explore: true,
+      allowRoam: true,
+      allowAnonLetters: true,
+      onboardingDone: false,
       perSpace: {},
     })
     const prefs = await updatePrefs('alice', { theme: 'dark', perSpace: { c1: { hiddenModules: ['feed'] } } })

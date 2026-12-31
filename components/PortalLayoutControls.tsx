@@ -35,8 +35,12 @@ export type StudioPlacer = (
 
 type Props = Omit<PortalGridProps, 'layouts' | 'device' | 'renderControls'> & {
   portal: PortalConfig
+  device: PortalDevice
+  editMode: 'quick' | 'canvas'
+  isMobileViewport?: boolean
+  preset: HomeLayoutPreset | null
+  onClosePreset: () => void
   layoutSync?: PortalLayoutSync
-  onChangeLayoutSync?: (sync: PortalLayoutSync) => void
   contentAlign?: PortalContentAlign
   onChangeContentAlign?: (align: PortalContentAlign) => void
   busy: boolean
@@ -53,16 +57,18 @@ type Props = Omit<PortalGridProps, 'layouts' | 'device' | 'renderControls'> & {
   ) => void
   draggingPalettePluginId?: string | null
   onPaletteDrop?: (target: StudioDropTarget, pluginKey?: string) => void
-  onUndo?: () => void
-  onRedo?: () => void
   proposal: SpaceAgentLayoutProposal | null
   onProposalDecision: (confirm: boolean) => void
 }
 
 export function PortalLayoutControls({
   portal,
+  device,
+  editMode,
+  isMobileViewport = false,
+  preset,
+  onClosePreset,
   layoutSync = 'linked',
-  onChangeLayoutSync,
   contentAlign = 'top',
   onChangeContentAlign,
   busy,
@@ -74,28 +80,10 @@ export function PortalLayoutControls({
   onSwitchView,
   draggingPalettePluginId,
   onPaletteDrop,
-  onUndo,
-  onRedo,
   proposal,
   onProposalDecision,
   ...view
 }: Props) {
-  const [device, setDevice] = useState<PortalDevice>('desktop')
-  const [editMode, setEditMode] = useState<'quick' | 'canvas'>('canvas')
-  const [isMobileViewport, setIsMobileViewport] = useState(false)
-  const [preset, setPreset] = useState<HomeLayoutPreset | null>(null)
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)')
-    if (mq.matches) {
-      setIsMobileViewport(true)
-      setEditMode('quick')
-      setDevice('mobile')
-    }
-    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
   const [focus, setFocus] = useState('')
   const [entries, setEntries] = useState<string[]>([])
   const [draft, setDraft] = useState<{ layouts: PortalLayouts; nextSync?: PortalLayoutSync } | null>(null)
@@ -103,6 +91,21 @@ export function PortalLayoutControls({
   const [removeId, setRemoveId] = useState<string | null>(null)
   const saved = portal.layouts
   const layout = draft?.layouts ?? saved ?? buildStudioFallback(view.modules.map((m) => m.id))
+
+  useEffect(() => {
+    if (preset === 'bento') {
+      const defaultFocus = focus || view.modules.find((m) => m.mode === 'header')?.id || view.modules[0]?.id || ''
+      if (!focus && defaultFocus) setFocus(defaultFocus)
+      if (entries.length === 0) {
+        const autoEntries = view.modules
+          .filter((m) => m.id !== defaultFocus && moduleHasEntry(m))
+          .slice(0, 4)
+          .map((m) => m.id)
+        if (autoEntries.length > 0) setEntries(autoEntries)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset])
   const extraBentoIds =
     preset === 'bento'
       ? view.modules
@@ -142,28 +145,13 @@ export function PortalLayoutControls({
   onSaveRef.current = onSave
   registerPlacerRef.current = onRegisterPlacer
 
-  function openPreset(next: HomeLayoutPreset) {
-    setPreset(next)
-    if (next === 'bento') {
-      const defaultFocus = focus || view.modules.find((m) => m.mode === 'header')?.id || view.modules[0]?.id || ''
-      if (!focus && defaultFocus) setFocus(defaultFocus)
-      if (entries.length === 0) {
-        const autoEntries = view.modules
-          .filter((m) => m.id !== defaultFocus && moduleHasEntry(m))
-          .slice(0, 4)
-          .map((m) => m.id)
-        if (autoEntries.length > 0) setEntries(autoEntries)
-      }
-    }
-  }
-
   function place(
     id: string,
     side: PortalDevice,
     target: StudioDropTarget | null = null,
     options?: { entryOnNarrow?: boolean },
   ) {
-    setPreset(null)
+    onClosePreset()
     setDraft((previous) => {
       const base = previous?.layouts ?? layoutRef.current
       const sync = previous?.nextSync ?? layoutSyncRef.current
@@ -333,197 +321,36 @@ export function PortalLayoutControls({
       data-layout-sync={layoutSync}
       aria-label="双端布局"
     >
-      <div className="hc-portal-layout-toolbar hc-portal-main-toolbar">
-        <div className="hc-portal-toolbar-group">
-          <div className="hc-mode-switch" role="group" aria-label="编辑模式">
-            <button
-              type="button"
-              className={`hc-mode-switch-btn${editMode === 'quick' ? ' hc-mode-switch-btn-active' : ''}`}
-              aria-pressed={editMode === 'quick'}
-              onClick={() => setEditMode('quick')}
-              title="轻编模式：点按排序、切换整行/半宽与内容编辑（手机端默认）"
-            >
-              轻编
-            </button>
-            <button
-              type="button"
-              className={`hc-mode-switch-btn${editMode === 'canvas' ? ' hc-mode-switch-btn-active' : ''}`}
-              aria-pressed={editMode === 'canvas'}
-              onClick={() => setEditMode('canvas')}
-              title="画布模式：自由 2D 网格拖拽与精细缩放（电脑端默认）"
-            >
-              画布
-            </button>
-          </div>
-          {(!isMobileViewport || editMode === 'canvas') && (
-            <div className="hc-mode-switch" role="group" aria-label="预览设备">
-              <button
-                type="button"
-                className={`hc-mode-switch-btn${device === 'desktop' ? ' hc-mode-switch-btn-active' : ''}`}
-                aria-pressed={device === 'desktop'}
-                onClick={() => setDevice('desktop')}
-              >
-                桌面
-              </button>
-              <button
-                type="button"
-                className={`hc-mode-switch-btn${device === 'mobile' ? ' hc-mode-switch-btn-active' : ''}`}
-                aria-pressed={device === 'mobile'}
-                onClick={() => setDevice('mobile')}
-              >
-                手机
-              </button>
-            </div>
-          )}
-          {onChangeLayoutSync && (
-            <button
-              type="button"
-              className={`hc-portal-action hc-portal-sync-btn${layoutSync !== 'independent' ? ' hc-portal-action-primary' : ''}`}
-              aria-pressed={layoutSync !== 'independent'}
-              disabled={busy}
-              onClick={() =>
-                onChangeLayoutSync(layoutSync === 'independent' ? 'content' : 'independent')
-              }
-              title={
-                layoutSync === 'linked'
-                  ? '桌面排布与增删自动拟合到手机；点击解锁为双端独立微调'
-                  : layoutSync === 'content'
-                    ? '增删模块同步双端，保留手机现有微调；点击解锁'
-                    : '双端独立微调中；点击重新锁定内容同步（不会覆盖已调好的手机排布）'
-              }
-            >
-              {layoutSync === 'linked'
-                ? '🔒 同步中'
-                : layoutSync === 'content'
-                  ? '🔒 内容同步'
-                  : '🔓 独立微调'}
-            </button>
-          )}
-          {device === 'mobile' && layoutSync !== 'linked' && (
+      {!isPreview && draft && draft === failedDraft && (
+        <div className="hc-portal-layout-toolbar hc-portal-main-toolbar">
+          <span className="hc-portal-toolbar-status-dirty">自动保存失败</span>
+          <div className="hc-portal-toolbar-group hc-portal-toolbar-end">
             <button
               type="button"
               className="hc-portal-action"
               disabled={busy}
               onClick={() => {
-                const fitted = fitMobileFromDesktop(layout.desktop, view.modules)
                 setDraft(null)
-                void onSave({ ...layout, mobile: fitted }, 'linked')
+                setFailedDraft(null)
               }}
-              title="按当前桌面排布重新拟合手机端布局（⌘/Ctrl+Z 可撤销）"
             >
-              按桌面拟合
+              放弃未保存改动
             </button>
-          )}
-          <span className="hc-portal-toolbar-sep" aria-hidden="true" />
-          <span className="hc-portal-toolbar-status">
-            {draft && draft === failedDraft ? (
-              <span className="hc-portal-toolbar-status-dirty">自动保存失败</span>
-            ) : busy || draft ? (
-              '正在自动保存…'
-            ) : (
-              '改动即时生效'
-            )}
-          </span>
-        </div>
-        <div className="hc-portal-toolbar-group hc-portal-toolbar-end">
-          {!isPreview && draft && draft === failedDraft && (
-            <>
-              <button
-                type="button"
-                className="hc-portal-action"
-                disabled={busy}
-                onClick={() => {
-                  setDraft(null)
-                  setFailedDraft(null)
-                }}
-              >
-                放弃未保存改动
-              </button>
-              <button
-                type="button"
-                className="hc-button hc-button-sm"
-                disabled={busy}
-                onClick={async () => {
-                  setFailedDraft(null)
-                  if (await onSave(layout, draft.nextSync)) setDraft(null)
-                  else if (draft) setFailedDraft(draft)
-                }}
-              >
-                重试保存
-              </button>
-            </>
-          )}
-          {!isPreview && onUndo && (
-            <button type="button" className="hc-portal-action" disabled={busy} onClick={onUndo} title="撤销（⌘Z / Ctrl+Z）">
-              ↶ 撤销
+            <button
+              type="button"
+              className="hc-button hc-button-sm"
+              disabled={busy}
+              onClick={async () => {
+                setFailedDraft(null)
+                if (await onSave(layout, draft.nextSync)) setDraft(null)
+                else if (draft) setFailedDraft(draft)
+              }}
+            >
+              重试保存
             </button>
-          )}
-          {!isPreview && onRedo && (
-            <button type="button" className="hc-portal-action" disabled={busy} onClick={onRedo} title="反撤销（⇧⌘Z / Ctrl+Shift+Z）">
-              ↷ 反撤销
-            </button>
-          )}
+          </div>
         </div>
-      </div>
-
-      <div className="hc-portal-sub-controls">
-        <div className="hc-portal-layout-toolbar">
-          <strong className="hc-portal-toolbar-status">快速排布</strong>
-          <button
-            type="button"
-            className={`hc-portal-action hc-portal-preset-btn${preset === 'bento' ? ' hc-portal-action-primary' : ''}`}
-            disabled={busy || Boolean(draft)}
-            aria-pressed={preset === 'bento'}
-            onClick={() => openPreset('bento')}
-          >
-            <span className="hc-portal-preset-icon" aria-hidden="true">
-              <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
-                <rect x="0.5" y="0.5" width="6.5" height="6.5" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="8.8" y="0.5" width="2.8" height="2.6" rx="0.8" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="12.7" y="0.5" width="2.8" height="2.6" rx="0.8" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="8.8" y="4.4" width="2.8" height="2.6" rx="0.8" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="12.7" y="4.4" width="2.8" height="2.6" rx="0.8" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="0.5" y="8.8" width="6.5" height="2.7" rx="0.9" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="8.8" y="8.8" width="6.7" height="2.7" rx="0.9" stroke="currentColor" strokeWidth="1.1" />
-              </svg>
-            </span>
-            居中便当
-          </button>
-          <button
-            type="button"
-            className={`hc-portal-action hc-portal-preset-btn${preset === 'focus' ? ' hc-portal-action-primary' : ''}`}
-            disabled={busy || Boolean(draft)}
-            aria-pressed={preset === 'focus'}
-            onClick={() => openPreset('focus')}
-          >
-            <span className="hc-portal-preset-icon" aria-hidden="true">
-              <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
-                <rect x="0.5" y="0.5" width="9.5" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="12" y="0.5" width="3.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="12" y="7" width="3.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-              </svg>
-            </span>
-            主角型
-          </button>
-          <button
-            type="button"
-            className={`hc-portal-action hc-portal-preset-btn${preset === 'index' ? ' hc-portal-action-primary' : ''}`}
-            disabled={busy || Boolean(draft)}
-            aria-pressed={preset === 'index'}
-            onClick={() => openPreset('index')}
-          >
-            <span className="hc-portal-preset-icon" aria-hidden="true">
-              <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
-                <rect x="0.5" y="0.5" width="6.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="9" y="0.5" width="6.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="0.5" y="7" width="6.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="9" y="7" width="6.5" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-              </svg>
-            </span>
-            索引型
-          </button>
-        </div>
-      </div>
+      )}
 
       {preset && (
         <div className="hc-card hc-portal-preset-panel">
@@ -571,13 +398,13 @@ export function PortalLayoutControls({
                   if (preset === 'bento' && contentAlign !== 'center') {
                     onChangeContentAlign?.('center')
                   }
-                  setPreset(null)
+                  onClosePreset()
                 }
               }}
             >
               应用两端布局
             </button>
-            <button type="button" className="hc-portal-action" disabled={busy} onClick={() => setPreset(null)}>
+            <button type="button" className="hc-portal-action" disabled={busy} onClick={onClosePreset}>
               取消预览
             </button>
           </div>

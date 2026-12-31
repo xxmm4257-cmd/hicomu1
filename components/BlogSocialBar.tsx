@@ -5,11 +5,13 @@ import { useState } from 'react'
 /** Like control for a blog article. Server pages pass the initial state. */
 export function BlogSocialBar({
   spaceId,
+  apiBase,
   postId,
   initialLiked,
   initialLikeCount,
 }: {
   spaceId: string
+  apiBase?: string
   postId: string
   initialLiked: boolean
   initialLikeCount: number
@@ -18,13 +20,14 @@ export function BlogSocialBar({
   const [likeCount, setLikeCount] = useState(initialLikeCount)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const endpointBase = apiBase ?? `/api/communities/${spaceId}`
 
   async function toggleLike() {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      const res = await fetch(`/api/communities/${spaceId}/blog/likes`, {
+      const res = await fetch(`${endpointBase}/blog/likes`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -57,7 +60,20 @@ export function BlogSocialBar({
         onClick={() => void toggleLike()}
         aria-pressed={liked}
       >
-        {liked ? '♥' : '♡'} {likeCount}
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill={liked ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20.5s-7-4.4-9-8.8C1.5 8.4 3.7 5 7 5c2 0 3.6 1.1 5 2.8C13.4 6.1 15 5 17 5c3.3 0 5.5 3.4 4 6.7-2 4.4-9 8.8-9 8.8z" />
+        </svg>
+        <span className="hc-tabular">{likeCount}</span>
       </button>
       {error ? <span className="hc-error">{error}</span> : null}
     </div>

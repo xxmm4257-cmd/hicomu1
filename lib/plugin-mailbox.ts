@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { p } from './paths'
 import { readJson, withLock, writeJsonAtomic } from './store'
+import { loadUsers } from './users'
 
 /**
  * Server-side isolated anonymous mailbox for community plugins.
@@ -129,6 +130,8 @@ export interface MailboxThreadSummary {
   role: 'a' | 'b'
   peerAlias: MailboxAlias
   selfAlias: MailboxAlias
+  peerTags: string[]
+  selfTags: string[]
   unread: boolean
   createdAt: number
   updatedAt: number
@@ -248,13 +251,32 @@ function projectMessage(m: MailboxMessageRecord, role: 'a' | 'b'): MailboxMessag
   }
 }
 
-function projectSummary(t: MailboxThreadRecord, role: 'a' | 'b'): MailboxThreadSummary {
+async function loadUserTagsMap(): Promise<Map<string, string[]>> {
+  const users = await loadUsers()
+  const map = new Map<string, string[]>()
+  for (const user of users) {
+    if (Array.isArray(user.tags) && user.tags.length > 0) {
+      map.set(user.username, user.tags)
+    }
+  }
+  return map
+}
+
+function projectSummary(
+  t: MailboxThreadRecord,
+  role: 'a' | 'b',
+  tagsByUser: Map<string, string[]>,
+): MailboxThreadSummary {
   const last = t.messages.length > 0 ? projectMessage(t.messages[t.messages.length - 1], role) : null
+  const peerUsername = role === 'a' ? t.b : t.a
+  const selfUsername = role === 'a' ? t.a : t.b
   return {
     id: t.id,
     role,
     peerAlias: role === 'a' ? t.aliasB : t.aliasA,
     selfAlias: role === 'a' ? t.aliasA : t.aliasB,
+    peerTags: tagsByUser.get(peerUsername) ?? [],
+    selfTags: tagsByUser.get(selfUsername) ?? [],
     unread: isUnreadFor(t, role),
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
@@ -263,9 +285,13 @@ function projectSummary(t: MailboxThreadRecord, role: 'a' | 'b'): MailboxThreadS
   }
 }
 
-function projectDetail(t: MailboxThreadRecord, role: 'a' | 'b'): MailboxThreadDetail {
+function projectDetail(
+  t: MailboxThreadRecord,
+  role: 'a' | 'b',
+  tagsByUser: Map<string, string[]>,
+): MailboxThreadDetail {
   return {
-    ...projectSummary(t, role),
+    ...projectSummary(t, role, tagsByUser),
     messages: t.messages.map((m) => projectMessage(m, role)),
   }
 }
@@ -367,7 +393,7 @@ export async function listAnonymousThreads(input: {
   box?: 'inbox' | 'sent' | 'all'
 }): Promise<{ threads: MailboxThreadSummary[]; unreadCount: number }> {
   const file = assertIds(input.spaceId, input.pluginId)
-  const data = await load(file)
+  const [data, tagsByUser] = await Promise.all([load(file), loadUserTagsMap()])
   const box = input.box ?? 'all'
 
   let unreadCount = 0
@@ -387,7 +413,7 @@ export async function listAnonymousThreads(input: {
           ? role === 'a'
           : role === 'b' || t.messages.some((m) => m.fromRole !== role)
     if (include) {
-      matched.push(projectSummary(t, role))
+      matched.push(projectSummary(t, role, tagsByUser))
     }
   }
 
@@ -421,16 +447,16 @@ export async function getAnonymousThread(input: {
 }): Promise<MailboxThreadDetail> {
   const file = assertIds(input.spaceId, input.pluginId)
   if (!input.markRead) {
-    const data = await load(file)
+    const [data, tagsByUser] = await Promise.all([load(file), loadUserTagsMap()])
     const thread = data.threads.find((t) => t.id === input.threadId)
     if (!thread) throw new Error('not_found')
     const role = viewerRole(thread, input.viewer)
     if (!role) throw new Error('not_found')
-    return projectDetail(thread, role)
+    return projectDetail(thread, role, tagsByUser)
   }
 
   return withLock(file, async () => {
-    const data = await load(file)
+    const [data, tagsByUser] = await Promise.all([load(file), loadUserTagsMap()])
     const thread = data.threads.find((t) => t.id === input.threadId)
     if (!thread) throw new Error('not_found')
     const role = viewerRole(thread, input.viewer)
@@ -446,7 +472,7 @@ export async function getAnonymousThread(input: {
       changed = true
     }
     if (changed) await save(file, data)
-    return projectDetail(thread, role)
+    return projectDetail(thread, role, tagsByUser)
   })
 }
 
@@ -490,7 +516,8 @@ export async function replyAnonymousThread(input: {
     thread.hiddenBy = (thread.hiddenBy ?? []).filter((u) => u !== peerUsername && u !== input.viewer)
 
     await save(file, data)
-    return projectDetail(thread, role)
+    const tagsByUser = await loadUserTagsMap()
+    return projectDetail(thread, role, tagsByUser)
   })
 }
 
@@ -520,7 +547,8 @@ export async function recallAnonymousMessage(input: {
       thread.updatedAt = Date.now()
       await save(file, data)
     }
-    return projectDetail(thread, role)
+    const tagsByUser = await loadUserTagsMap()
+    return projectDetail(thread, role, tagsByUser)
   })
 }
 

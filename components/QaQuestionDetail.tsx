@@ -5,6 +5,7 @@ import { getQaQuestion, listPublicQaAnswers, listQaAnswers, publicQaReadable } f
 import { projectContent } from '@/lib/content'
 import { canViewContent } from '@/lib/visibility'
 import { qaCategoryLabel } from '@/lib/qa-categories'
+import { formatFullTime, formatShortTime } from '@/lib/format-time'
 import { isQuestionFollowed } from '@/lib/qa-social'
 import { QaActions } from './QaActions'
 import { QaAnswerForm } from './QaAnswerForm'
@@ -119,12 +120,20 @@ export async function QaQuestionDetail({
               />
             ) : null}
             <span>{authorLabel(view)}</span>
+            <span>·</span>
             <span>{qaCategoryLabel(view.category)}</span>
             {view.featuredAt ? <span className="hc-vis-chip hc-vis-public">精选</span> : null}
-            <time dateTime={new Date(view.createdAt).toISOString()} suppressHydrationWarning>
-              {new Date(view.createdAt).toLocaleString()}
+            <span>·</span>
+            <time
+              className="hc-tabular"
+              dateTime={new Date(view.createdAt).toISOString()}
+              title={formatFullTime(view.createdAt)}
+              suppressHydrationWarning
+            >
+              {formatShortTime(view.createdAt)}
             </time>
-            <span>{answers.length} 个回答</span>
+            <span>·</span>
+            <span className="hc-tabular">{answers.length} 个回答</span>
             {view.visibility === 'public' ? <span className="hc-vis-chip hc-vis-public">公开</span> : null}
             {view.hiddenAt ? <span className="hc-hidden-chip">已隐藏</span> : null}
             {membership ? (
@@ -182,8 +191,14 @@ export async function QaQuestionDetail({
                   />
                 ) : null}
                 <span>{authorLabel(answer)}</span>
-                <time dateTime={new Date(answer.createdAt).toISOString()} suppressHydrationWarning>
-                  {new Date(answer.createdAt).toLocaleString()}
+                <span>·</span>
+                <time
+                  className="hc-tabular"
+                  dateTime={new Date(answer.createdAt).toISOString()}
+                  title={formatFullTime(answer.createdAt)}
+                  suppressHydrationWarning
+                >
+                  {formatShortTime(answer.createdAt)}
                 </time>
                 {answer.hiddenAt ? <span className="hc-hidden-chip">已隐藏</span> : null}
                 {membership ? (

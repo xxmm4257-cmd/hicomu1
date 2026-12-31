@@ -2,6 +2,7 @@ import { apiError, assertSameOrigin, json } from '../../../../../../../lib/http'
 import { requireUserFromRequest } from '../../../../../../../lib/session'
 import { getHomeById, isHomePlugin } from '../../../../../../../lib/homes'
 import { hideContent, loadContent, restoreContent, updateContent } from '../../../../../../../lib/content'
+import { homeAccess } from '../../../../../../../lib/visibility'
 import { syncBlogPlacements } from '../../../../../../../lib/blog-republish'
 import { assertPluginEnabled } from '../../../../../../../lib/plugins/host'
 import { isBlogCategory } from '../../../../../../../lib/blog-categories'
@@ -137,7 +138,7 @@ export async function DELETE(request: Request, context: { params: Promise<Params
   try {
     const { id, plugin, contentId } = await context.params
     const home = await getHomeById(id)
-    if (!home || home.hiddenAt || home.ownerUsername !== user.username) {
+    if (!home || home.hiddenAt) {
       return apiError('not_found', '内容不存在', 404)
     }
     if (!PLUGIN_ID_RE.test(plugin) || !isHomePlugin(plugin)) {
@@ -146,6 +147,11 @@ export async function DELETE(request: Request, context: { params: Promise<Params
     await assertPluginEnabled(id, plugin)
     const item = await findItem(id, plugin, contentId)
     if (!item) return apiError('not_found', '内容不存在', 404)
+    const isOwner = home.ownerUsername === user.username
+    const isOwnComment = Boolean(item.parentId) && item.authorUsername === user.username
+    if (!isOwner && (!isOwnComment || (await homeAccess(home, user)) === 'none')) {
+      return apiError('not_found', '内容不存在', 404)
+    }
     await hideContent({ community: home, item, actor: user, membership: null })
     return json({ ok: true })
   } catch (error) {

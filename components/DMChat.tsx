@@ -20,12 +20,14 @@ import { useChatImageUpload } from './useChatImageUpload'
 import { useChatPosition } from './useChatPosition'
 import { mergeMessagePages } from '@/lib/chat-position'
 import { readChatCache, writeChatCache } from '@/lib/chat-cache'
+import { subscribeConversationUpdate } from '@/lib/inbox-events'
 import { displayBody } from '@/lib/mentions-display'
 import { isThreadMediaUrl } from '@/lib/media-url'
 import {
   formatChatDividerTime,
   formatMessageTime,
   isGroupedMessage,
+  isSameMinuteGrouped,
   shouldShowTimeDivider,
 } from '@/lib/chat-grouping'
 import { Avatar } from './Avatar'
@@ -35,7 +37,7 @@ const MAX_BODY = 4000
 
 async function loadThread(threadId: string): Promise<DMMessage[] | null> {
   try {
-    const res = await fetch(`/api/dm/${threadId}`)
+    const res = await fetch(`/api/dm/${threadId}`, { cache: 'no-store' })
     if (!res.ok) return null
     const data = (await res.json()) as { messages?: DMMessage[] }
     return Array.isArray(data.messages) ? data.messages : null
@@ -161,6 +163,7 @@ export function DMChat({
     // POLL_MS before correcting it; one immediate read is the same request the timer
     // would have made.
     void refresh()
+    const unsubInbox = subscribeConversationUpdate(`dm:${threadId}`, () => void refresh())
     const timer = window.setInterval(refresh, POLL_MS)
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void refresh()
@@ -168,6 +171,7 @@ export function DMChat({
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
+      unsubInbox()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
@@ -361,6 +365,7 @@ export function DMChat({
                 message={message}
                 mine={message.from === currentUser}
                 grouped={isGroupedMessage(prev, message)}
+                hoverTime={isSameMinuteGrouped(prev, message)}
                 threadId={threadId}
                 nameOf={nameOf}
                 profileOf={profileOf}
@@ -495,6 +500,7 @@ function DMBubble({
   message,
   mine,
   grouped,
+  hoverTime,
   threadId,
   nameOf,
   profileOf,
@@ -503,6 +509,7 @@ function DMBubble({
   message: DMMessage
   mine: boolean
   grouped: boolean
+  hoverTime: boolean
   threadId: string
   nameOf: (username: string) => string
   profileOf: (username: string) => {
@@ -583,7 +590,7 @@ function DMBubble({
             {message.body ? <p>{displayBody(message, nameOf)}</p> : null}
           </div>
           <time
-            className="hc-message-time"
+            className={hoverTime ? 'hc-message-time hc-message-time-hover' : 'hc-message-time'}
             dateTime={new Date(message.ts).toISOString()}
             suppressHydrationWarning
           >

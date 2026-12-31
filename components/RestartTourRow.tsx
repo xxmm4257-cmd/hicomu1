@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 /** Restarts the guided onboarding tour from `/me`. */
-export function RestartTourRow() {
+export function RestartTourRow({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState(false)
 
   async function restart() {
@@ -21,6 +21,19 @@ export function RestartTourRow() {
       setBusy(false)
       window.dispatchEvent(new CustomEvent('hicomu:start-tour'))
     }
+  }
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        className="hc-me-util-link"
+        disabled={busy}
+        onClick={() => void restart()}
+      >
+        {busy ? '准备引导…' : '新手引导'}
+      </button>
+    )
   }
 
   return (

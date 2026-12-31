@@ -6,9 +6,8 @@ import { listPluginsForSpace, spacePluginMap } from '@/lib/community-plugins'
 import { hasSiteDefaultAiConfig } from '@/lib/ai-plugin-gen'
 import { moduleCatalogFor } from '@/lib/plugin-catalog'
 import { loadPortalStreams, portalSnapshot, resolvePortalModules } from '@/lib/portal'
-import { BackLink } from '@/components/BackLink'
+import { listStudioInstalledPlugins } from '@/lib/space-installed-plugins'
 import { PortalLayoutStudio } from '@/components/PortalLayoutStudio'
-import { SpaceAppearance } from '@/components/SpaceAppearance'
 import type { SerializedPluginRuntime } from '@/components/SpacePluginLayers'
 
 /**
@@ -30,9 +29,10 @@ export default async function CommunityLayoutPage({ params }: { params: Promise<
   }
 
   const manifest = await loadCommunityManifest(community.id)
-  const [communityPlugins, availablePlugins] = await Promise.all([
+  const [communityPlugins, availablePlugins, installedPlugins] = await Promise.all([
     spacePluginMap(community.id, user.username),
     listPluginsForSpace(community.id, user.username),
+    listStudioInstalledPlugins(community.id, manifest),
   ])
   const members = await loadMembers(community.id)
   const portal = portalSnapshot(manifest, 'community')
@@ -72,16 +72,13 @@ export default async function CommunityLayoutPage({ params }: { params: Promise<
 
   return (
     <section>
-      <div className="hc-page-head">
-        <BackLink fallback={`${basePath}/settings`} label="设置" />
-      </div>
-      <h1 className="hc-page-title">主页布局与主题</h1>
-      <SpaceAppearance space={community} />
       <PortalLayoutStudio
         apiBase={`/api/communities/${community.id}`}
         kind="community"
         space={community}
         basePath={basePath}
+        backHref={basePath}
+        backLabel="返回空间"
         memberCount={members.length}
         blogEnabled={blogEnabled}
         initialModules={portal.modules}
@@ -90,6 +87,8 @@ export default async function CommunityLayoutPage({ params }: { params: Promise<
         catalog={modulePlugins}
         installedIds={installedIds}
         enabledIds={enabledIds}
+        installedPlugins={installedPlugins}
+        canUninstallPlugins={membership.role === 'owner' || membership.role === 'admin'}
         streams={streams}
         initialBackdrop={manifest.portal?.backdrop ?? null}
         initialOverlays={manifest.portal?.overlays ?? []}

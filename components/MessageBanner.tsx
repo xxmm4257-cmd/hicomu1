@@ -79,7 +79,7 @@ export function MessageBanner({
 
         // Which conversation am I inside right now? Its own messages must not banner.
         const dmThread = path.match(/^\/messages\/([^/]+)/)?.[1] ?? null
-        const groupSlug = path.match(/^\/c\/([^/]+)\/chat/)?.[1] ?? null
+        const groupSlug = path.match(/^\/messages\/c\/([^/]+)/)?.[1] ?? null
 
         let hit: Conversation | null = null
         for (const item of list) {
@@ -117,7 +117,9 @@ export function MessageBanner({
       ? '/messages/notifications'
       : shown.kind === 'dm'
         ? `/messages/${shown.threadId}`
-        : `/c/${shown.slug}/chat`
+        : shown.kind === 'anon'
+          ? `/messages/anon/${shown.anonId}`
+          : `/messages/c/${shown.slug}`
 
   const preview = shown.lastBody.length > 60 ? `${shown.lastBody.slice(0, 60)}…` : shown.lastBody
   // Display name, never the raw username — a username is an identifier, not a label.
@@ -148,7 +150,13 @@ export function MessageBanner({
           image={shown.avatarImage}
         />
         <span className="hc-banner-body">
-          <span className="hc-banner-title">{shown.kind === 'group' ? `# ${shown.title}` : shown.title}</span>
+          <span className="hc-banner-title">
+            {shown.kind === 'group'
+              ? `# ${shown.title}`
+              : shown.kind === 'anon' && !shown.revealed
+                ? `匿名信 · ${shown.title}`
+                : shown.title}
+          </span>
           <span className="hc-banner-preview">
             {shown.kind === 'group' && speaker ? `${speaker}：` : ''}
             {preview}

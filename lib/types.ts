@@ -29,6 +29,8 @@ export interface User {
   avatarColor: string
   /** Our own `/api/avatars/<file>` URL, or null for the colour+initial fallback. */
   avatarImage?: string | null
+  /** User-defined personal tags surfaced in semi-anonymous contexts (roaming, mailbox). */
+  tags?: string[]
   /** Legacy HC login names kept working after a migration renamed the HC号. */
   loginAliases?: string[]
   passwordHash: string
@@ -43,6 +45,7 @@ export interface PublicUser {
   displayName: string
   avatarColor: string
   avatarImage: string | null
+  tags: string[]
   siteRole: SiteRole
 }
 
@@ -544,6 +547,107 @@ export interface ChatPrefs {
   muted: string[]
 }
 
+export interface AnonAlias {
+  name: string
+  color: string
+}
+
+export interface AnonMessage {
+  id: string
+  fromRole: 'a' | 'b'
+  body: string
+  ts: number
+  recalledAt?: number
+}
+
+export interface AnonThreadRecord {
+  id: string
+  /** Initiator username (NEVER serialized directly to client before reveal). */
+  a: string
+  /** Recipient username (NEVER serialized directly to client before reveal). */
+  b: string
+  aliasA: AnonAlias
+  aliasB: AnonAlias
+  source: 'random' | 'doorstep' | 'friend' | 'pick'
+  /** Optional community id when initiated via community-scoped random letter. */
+  originSpaceId?: string | null
+  tagRevealA: 'hidden' | 'revealed'
+  tagRevealB: 'hidden' | 'revealed'
+  tagRequestByA: boolean
+  tagRequestByB: boolean
+  friendRequestBy: 'a' | 'b' | null
+  revealedAt: number | null
+  /** Real DM thread id created/linked once both sides reveal. */
+  revealedDmThreadId?: string | null
+  readAt?: Record<string, number>
+  hiddenBy?: string[]
+  createdAt: number
+  lastMessageAt: number
+  lastBody?: string
+  lastFromRole?: 'a' | 'b'
+}
+
+export interface RevealedAnonPeer {
+  username: string
+  displayName: string
+  avatarColor: string
+  avatarImage: string | null
+  homeSlug: string
+  dmThreadId: string
+}
+
+export interface AnonThreadView {
+  id: string
+  role: 'a' | 'b'
+  source: 'random' | 'doorstep' | 'friend' | 'pick'
+  peerAlias: AnonAlias
+  selfAlias: AnonAlias
+  /** Non-null only when peer opted to reveal their personal tags (or after full reveal). */
+  peerTags: string[] | null
+  peerTagRevealed: boolean
+  selfTags: string[]
+  selfTagRevealed: boolean
+  /** True when the viewer asked the peer to reveal their tags and it's still pending. */
+  selfRequestedPeerTags: boolean
+  /** True when the peer asked the viewer to reveal their tags and it's still pending. */
+  peerRequestedSelfTags: boolean
+  friendRequestState: 'none' | 'sent' | 'received' | 'revealed'
+  revealedAt: number | null
+  revealedPeer: RevealedAnonPeer | null
+  unread: number
+  createdAt: number
+  lastMessageAt: number
+  lastBody: string
+  lastFrom: 'me' | 'peer' | ''
+}
+
+export interface AnonMessageView {
+  id: string
+  from: 'me' | 'peer'
+  body: string
+  ts: number
+  recalledAt?: number
+}
+
+export interface AnonThreadDetail extends AnonThreadView {
+  messages: AnonMessageView[]
+}
+
+export interface DoorstepCard {
+  slug: string
+  homeName: string
+  visibility: 'public' | 'friends'
+  canEnter: boolean
+  isFriend: boolean
+  themePrimary: string
+  displayName: string
+  avatarColor: string
+  avatarImage: string | null
+  intro: string
+  tags: string[]
+  canSendAnon: boolean
+}
+
 export interface Prefs {
   theme: PrefTheme
   density: PrefDensity
@@ -551,6 +655,10 @@ export interface Prefs {
   explore: boolean
   /** Whether the user has completed or skipped the in-site onboarding tour. */
   onboardingDone?: boolean
+  /** Whether this user's home/doorstep may appear in random roaming (default true). */
+  allowRoam?: boolean
+  /** Whether this user accepts incoming anonymous letters (default true). */
+  allowAnonLetters?: boolean
   perSpace: Record<string, { theme?: PrefTheme; density?: PrefDensity; hiddenModules?: string[] }>
 }
 

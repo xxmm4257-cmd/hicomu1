@@ -65,3 +65,18 @@ export function isGroupedMessage(
     current.ts - previous.ts <= CHAT_GROUP_GAP_MS
   )
 }
+
+/**
+ * True when `current` is grouped with `previous` and falls in the exact same minute.
+ * Used to hide repeated `HH:mm` labels at rest and reveal them smoothly on row hover.
+ */
+export function isSameMinuteGrouped(
+  previous: { from: string; ts: number; legacyFrom?: string } | undefined,
+  current: { from: string; ts: number; legacyFrom?: string },
+): boolean {
+  if (!previous) return false
+  return (
+    isGroupedMessage(previous, current) &&
+    Math.floor(previous.ts / 60_000) === Math.floor(current.ts / 60_000)
+  )
+}

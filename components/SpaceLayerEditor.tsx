@@ -52,6 +52,9 @@ export function SpaceLayerEditor({
   skin,
   contentAlign = 'top',
   expertMode,
+  panel: controlledPanel,
+  onPanelChange,
+  hideBar = false,
   onToggleExpertMode,
   onEnsurePlugin,
   onChangeBackdrop,
@@ -68,6 +71,9 @@ export function SpaceLayerEditor({
   skin: SpaceSkinConfig | null
   contentAlign?: PortalContentAlign
   expertMode: boolean
+  panel?: 'none' | 'skin' | 'layers'
+  onPanelChange?: (next: 'none' | 'skin' | 'layers') => void
+  hideBar?: boolean
   onToggleExpertMode: (next: boolean) => void
   onEnsurePlugin: (pluginId: string) => Promise<boolean>
   onChangeBackdrop: (next: SpaceBackdropConfig | null) => void
@@ -77,7 +83,8 @@ export function SpaceLayerEditor({
   onPreviewThemeChange?: (theme: 'light' | 'dark' | null) => void
   renderExpertCodeEditor?: (pluginId: string) => React.ReactNode
 }) {
-  const [panel, setPanel] = useState<'none' | 'skin' | 'layers'>('none')
+  const [internalPanel, setInternalPanel] = useState<'none' | 'skin' | 'layers'>('none')
+  const panel = controlledPanel ?? internalPanel
   const [skinTab, setSkinTab] = useState<'light' | 'dark'>('light')
   const [previewTheme, setPreviewTheme] = useState<'light' | 'dark' | null>(null)
   const [uploadingBg, setUploadingBg] = useState(false)
@@ -87,9 +94,26 @@ export function SpaceLayerEditor({
   const mediaUploadUrl = `${apiBase}/media`
 
   useEffect(() => {
+    if (panel === 'none') {
+      setPreviewTheme(null)
+      onPreviewThemeChange?.(null)
+    } else if (panel === 'skin') {
+      const target = previewTheme ?? skinTab
+      setSkinTab(target)
+      setPreviewTheme(target)
+      onPreviewThemeChange?.(target)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel])
+
+  useEffect(() => {
     if (panel === 'none') return
     function onPointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && !barRef.current?.contains(event.target)) {
+      if (
+        event.target instanceof Node &&
+        !barRef.current?.contains(event.target) &&
+        !(event.target as Element).closest?.('[data-layer-trigger]')
+      ) {
         switchPanel('none')
       }
     }
@@ -204,18 +228,8 @@ export function SpaceLayerEditor({
   }
 
   function switchPanel(next: 'none' | 'skin' | 'layers') {
-    setPanel(next)
-    if (next === 'none') {
-      setPreviewTheme(null)
-      onPreviewThemeChange?.(null)
-    } else if (next === 'skin') {
-      const target = previewTheme ?? skinTab
-      setSkinTab(target)
-      setPreviewTheme(target)
-      onPreviewThemeChange?.(target)
-    }
-    // Switching between 'skin' and 'layers' deliberately preserves previewTheme so the user
-    // can tune dynamic-layer sliders in the exact light/dark preview they were just editing.
+    if (onPanelChange) onPanelChange(next)
+    else setInternalPanel(next)
   }
 
   function switchSkinTab(next: 'light' | 'dark') {
@@ -233,8 +247,14 @@ export function SpaceLayerEditor({
   const backdropPlugin = backdrop ? pluginById.get(backdrop.pluginId) : null
   const activeOverlayCount = overlays.filter((o) => o.enabled).length
 
+  if (hideBar && panel === 'none') return null
+
   return (
-    <section ref={barRef} className="hc-card hc-layer-bar">
+    <section
+      ref={barRef}
+      className={hideBar ? 'hc-layer-bar hc-layer-bar-headless' : 'hc-card hc-layer-bar'}
+    >
+      {!hideBar ? (
       <div className="hc-layer-bar-row">
         <div className="hc-layer-bar-group">
           <button
@@ -301,6 +321,7 @@ export function SpaceLayerEditor({
           </button>
         </div>
       </div>
+      ) : null}
 
       {panel === 'skin' ? (
         <div className="hc-card hc-layer-popover hc-layer-editor-body" role="region" aria-label="皮肤与背景">

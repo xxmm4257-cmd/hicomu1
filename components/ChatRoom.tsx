@@ -22,12 +22,14 @@ import { useChatImageUpload } from './useChatImageUpload'
 import { useChatPosition } from './useChatPosition'
 import { mergeMessagePages } from '@/lib/chat-position'
 import { readChatCache, writeChatCache } from '@/lib/chat-cache'
+import { subscribeConversationUpdate } from '@/lib/inbox-events'
 import { displayBody } from '@/lib/mentions-display'
 import { isCommunityMediaUrl } from '@/lib/media-url'
 import {
   formatChatDividerTime,
   formatMessageTime,
   isGroupedMessage,
+  isSameMinuteGrouped,
   shouldShowTimeDivider,
 } from '@/lib/chat-grouping'
 import Link from 'next/link'
@@ -60,7 +62,7 @@ const MAX_BODY = 4000
 
 async function loadChat(spaceId: string): Promise<DMMessage[] | null> {
   try {
-    const res = await fetch(`/api/communities/${spaceId}/chat`)
+    const res = await fetch(`/api/communities/${spaceId}/chat`, { cache: 'no-store' })
     if (!res.ok) return null
     const data = (await res.json()) as { messages?: DMMessage[] }
     return Array.isArray(data.messages) ? data.messages : null
@@ -273,6 +275,7 @@ export function ChatRoom({
 
     // Correct a stale back/forward payload now rather than after the first interval.
     void tick()
+    const unsubInbox = subscribeConversationUpdate(`group:${spaceId}`, () => void tick())
     const timer = window.setInterval(tick, POLL_MS)
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void tick()
@@ -280,6 +283,7 @@ export function ChatRoom({
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
+      unsubInbox()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
@@ -468,6 +472,7 @@ export function ChatRoom({
                 mine={mine}
                 mentionedMe={Boolean(mentionedMe)}
                 grouped={isGroupedMessage(prev, message)}
+                hoverTime={isSameMinuteGrouped(prev, message)}
                 spaceId={spaceId}
                 onOpenMenu={(point) => {
                   if (!message.recalledAt) setMenu({ message, point })
@@ -669,6 +674,7 @@ function Bubble({
   mine,
   mentionedMe,
   grouped,
+  hoverTime,
   spaceId,
   onOpenMenu,
   nameOf,
@@ -679,6 +685,7 @@ function Bubble({
   mine: boolean
   mentionedMe: boolean
   grouped: boolean
+  hoverTime: boolean
   spaceId: string
   onOpenMenu: (point: { x: number; y: number }) => void
   nameOf: (username: string) => string
@@ -782,7 +789,7 @@ function Bubble({
             ) : null}
           </div>
           <time
-            className="hc-message-time"
+            className={hoverTime ? 'hc-message-time hc-message-time-hover' : 'hc-message-time'}
             dateTime={new Date(message.ts).toISOString()}
             suppressHydrationWarning
           >

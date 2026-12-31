@@ -34,6 +34,7 @@ import { InfiniteScroll } from './InfiniteScroll'
 import { PortalCard } from './PortalCard'
 import { ContentOrderButton } from './ContentOrderButton'
 import { getSpaceContentOrder } from '@/lib/content-order'
+import { formatFullTime, formatShortTime } from '@/lib/format-time'
 import type { Membership, Space, User } from '@/lib/types'
 
 /**
@@ -191,55 +192,92 @@ export async function SpaceBlogIndex({
     ...(before ? { before } : {}),
   })
   const postIds = posts.map((post) => post.id)
-  const likeMap = space.kind === 'community' ? await likeInfo(space.id, postIds, viewer.username) : new Map()
-  const commentMap = space.kind === 'community' ? await blogCommentCounts(space.id) : new Map()
+  const likeMap = await likeInfo(space.id, postIds, viewer.username)
+  const commentMap = await blogCommentCounts(space.id)
   const canSort = canModerate && scope === 'all' && !query.trim() && !activeTopic && !activeBoard && !before && posts.length > 1
   const manualOrder = canSort ? await getSpaceContentOrder(space.id, 'blog') : []
   return (
-    <section>
-      <div className="hc-page-head">
+    <section className="hc-blog-index">
+      <div className="hc-page-head hc-blog-index-head">
         <BackLink fallback={spaceBase} label={space.name} />
-        {canSort ? (
-          <ContentOrderButton
-            apiUrl={`${ctx.apiBase}/content-order`}
-            pluginId="blog"
-            items={posts.map((post) => ({
-              id: post.id,
-              title: post.title ?? '（无标题）',
-              meta: post.authorName ?? undefined,
-            }))}
-            pinnedIds={manualOrder}
-          />
-        ) : null}
-        {canWrite ? <BlogPoolPicker spaceId={space.id} spaceName={space.name} /> : null}
+        <h1 className="hc-page-title">博客</h1>
+        <div className="hc-blog-index-actions">
+          {canSort ? (
+            <ContentOrderButton
+              apiUrl={`${ctx.apiBase}/content-order`}
+              pluginId="blog"
+              items={posts.map((post) => ({
+                id: post.id,
+                title: post.title ?? '（无标题）',
+                meta: post.authorName ?? undefined,
+              }))}
+              pinnedIds={manualOrder}
+            />
+          ) : null}
+          {canWrite ? <BlogPoolPicker spaceId={space.id} spaceName={space.name} /> : null}
+          {canWrite ? (
+            <Link className="hc-button hc-blog-write-btn" href={`${spaceBase}/blog/new`}>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span>写文章</span>
+            </Link>
+          ) : null}
+        </div>
       </div>
-      <h1 className="hc-page-title">博客</h1>
 
-      <div className="hc-blog-scope">
-        <Link className={scope === 'all' ? 'hc-blog-scope-on' : ''} href={hrefFor({ scope: 'all' })}>
-          全部文章
-        </Link>
-        {canWrite ? (
-          <Link className={scope === 'mine' ? 'hc-blog-scope-on' : ''} href={hrefFor({ scope: 'mine' })}>
-            我的文章
+      <div className="hc-index-bar">
+        <div className="hc-blog-scope">
+          <Link className={scope === 'all' ? 'hc-blog-scope-on' : ''} href={hrefFor({ scope: 'all' })}>
+            全部文章
           </Link>
-        ) : null}
-      </div>
+          {canWrite ? (
+            <Link className={scope === 'mine' ? 'hc-blog-scope-on' : ''} href={hrefFor({ scope: 'mine' })}>
+              我的文章
+            </Link>
+          ) : null}
+        </div>
 
-      <form className="hc-search-row" action={`${spaceBase}/blog`} method="get">
-        {scope === 'mine' ? <input type="hidden" name="mine" value="1" /> : null}
-        {activeTopic ? <input type="hidden" name="topic" value={activeTopic} /> : null}
-        {!activeTopic && activeBoard ? <input type="hidden" name="board" value={activeBoard} /> : null}
-        <input
-          className="hc-input"
-          type="search"
-          name="q"
-          defaultValue={query}
-          placeholder="搜索标题或正文…"
-          aria-label="搜索博客"
-        />
-        <button className="hc-button" type="submit">搜索</button>
-      </form>
+        <form className="hc-inline-search" action={`${spaceBase}/blog`} method="get">
+          {scope === 'mine' ? <input type="hidden" name="mine" value="1" /> : null}
+          {activeTopic ? <input type="hidden" name="topic" value={activeTopic} /> : null}
+          {!activeTopic && activeBoard ? <input type="hidden" name="board" value={activeBoard} /> : null}
+          <svg
+            className="hc-inline-search-icon"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            className="hc-inline-search-input"
+            type="search"
+            name="q"
+            defaultValue={query}
+            placeholder="搜索文章…"
+            aria-label="搜索博客"
+          />
+        </form>
+      </div>
 
       <div className="hc-chip-row hc-blog-boards">
         <Link className={!activeBoard && !activeTopic ? 'hc-chip hc-chip-on' : 'hc-chip'} href={hrefFor({ board: '', topic: '' })}>
@@ -273,19 +311,6 @@ export async function SpaceBlogIndex({
             </Link>
           ))}
         </div>
-      ) : null}
-
-      {canWrite ? (
-        <Link className="hc-compose" href={`${spaceBase}/blog/new`}>
-          <span className="hc-compose-icon" aria-hidden="true">
-            ✏️
-          </span>
-          <span className="hc-compose-hint">
-            {space.kind === 'home'
-              ? '写点什么吧？家按你的可见性设置展示'
-              : '写点什么吧？可以公开，也可以只给成员看'}
-          </span>
-        </Link>
       ) : null}
 
       {posts.length === 0 ? (
@@ -395,19 +420,18 @@ export async function SpaceBlogPost({
   const view = await projectContent(post, reader, space, membership)
   const outline = markdownOutline(view.body)
   const images = view.media.filter((url) => isLocalMedia(url, space.id))
-  // Likes/comments are community features; a home is the owner's personal page.
-  const isCommunity = space.kind === 'community'
-  const like = isCommunity
+  const supportsSocial = space.kind === 'community' || space.kind === 'home'
+  const like = supportsSocial
     ? (await likeInfo(space.id, [view.id], reader.username)).get(view.id)
     : undefined
-  const comments = isCommunity
-    ? membership && viewer
+  const comments = supportsSocial
+    ? viewer && (space.kind === 'home' || membership)
       ? await listBlogComments({ community: space, viewer, membership, postId: view.id })
       : await listPublicBlogComments(space, view.id)
     : []
 
   return (
-    <section>
+    <section className="hc-blog-post-page">
       <div className="hc-page-head">
         <BackLink
           fallback={backFallback ?? backHref}
@@ -436,10 +460,18 @@ export async function SpaceBlogPost({
               />
             ) : null}
             <span>{view.authorName ?? '匿名'}</span>
+            <span>·</span>
             <span>{blogCategoryPath(view.category)}</span>
-            <span>约 {[...view.body].length} 字</span>
-            <time dateTime={new Date(view.createdAt).toISOString()} suppressHydrationWarning>
-              {new Date(view.createdAt).toLocaleString()}
+            <span>·</span>
+            <span className="hc-tabular">约 {[...view.body].length} 字</span>
+            <span>·</span>
+            <time
+              className="hc-tabular"
+              dateTime={new Date(view.createdAt).toISOString()}
+              title={formatFullTime(view.createdAt)}
+              suppressHydrationWarning
+            >
+              {formatShortTime(view.createdAt)}
             </time>
             {view.editedAt ? <span>已编辑</span> : null}
             {view.visibility === 'public' ? <span className="hc-badge">公开</span> : null}
@@ -479,16 +511,33 @@ export async function SpaceBlogPost({
           </div>
         ) : null}
 
-        {isCommunity && viewer && like ? (
+        {supportsSocial && viewer && like ? (
           <BlogSocialBar
             spaceId={space.id}
+            apiBase={apiBase}
             postId={view.id}
             initialLiked={like.liked}
             initialLikeCount={like.count}
           />
         ) : null}
-        {isCommunity && !viewer && like && like.count > 0 ? (
-          <p className="hc-blog-like-readonly">♥ {like.count}</p>
+        {supportsSocial && !viewer && like && like.count > 0 ? (
+          <p className="hc-blog-like-readonly hc-tabular">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              style={{ verticalAlign: '-2px', marginRight: 4 }}
+            >
+              <path d="M12 20.5s-7-4.4-9-8.8C1.5 8.4 3.7 5 7 5c2 0 3.6 1.1 5 2.8C13.4 6.1 15 5 17 5c3.3 0 5.5 3.4 4 6.7-2 4.4-9 8.8-9 8.8z" />
+            </svg>
+            {like.count}
+          </p>
         ) : null}
 
         <footer className="hc-blog-post-foot">
@@ -515,7 +564,7 @@ export async function SpaceBlogPost({
         title={view.title}
       />
 
-      {isCommunity ? (
+      {supportsSocial ? (
         <section className="hc-blog-comments">
           <h2>评论 {comments.length}</h2>
           {comments.length === 0 ? <p className="hc-empty-line">还没有评论，来说第一句吧。</p> : null}
@@ -538,8 +587,13 @@ export async function SpaceBlogPost({
                 <div className="hc-comment-main">
                   <span className="hc-comment-meta">
                     <span>{comment.authorName ?? '匿名'}</span>
-                    <time dateTime={new Date(comment.createdAt).toISOString()} suppressHydrationWarning>
-                      {new Date(comment.createdAt).toLocaleString()}
+                    <time
+                      className="hc-tabular"
+                      dateTime={new Date(comment.createdAt).toISOString()}
+                      title={formatFullTime(comment.createdAt)}
+                      suppressHydrationWarning
+                    >
+                      {formatShortTime(comment.createdAt)}
                     </time>
                     {comment.hiddenAt ? <span className="hc-hidden-chip">已隐藏</span> : null}
                   </span>
@@ -547,15 +601,18 @@ export async function SpaceBlogPost({
                 </div>
                 <BlogCommentActions
                   spaceId={space.id}
+                  apiBase={apiBase}
                   commentId={comment.id}
-                  mine={comment.mine && Boolean(membership)}
+                  mine={comment.mine && (space.kind === 'home' || Boolean(membership))}
                   canModerate={canModerate}
                   hidden={Boolean(comment.hiddenAt)}
                 />
               </div>
             ))}
           </div>
-          {!view.hiddenAt && viewer ? <BlogCommentForm spaceId={space.id} postId={view.id} /> : null}
+          {!view.hiddenAt && viewer ? (
+            <BlogCommentForm spaceId={space.id} apiBase={apiBase} postId={view.id} />
+          ) : null}
           {!viewer ? (
             <p className="hc-hint">
               <Link className="hc-link" href="/login">
@@ -585,24 +642,18 @@ export async function SpaceBlogNew({
   const targets = await listBlogTargets({ author: viewer, originalId: '' })
 
   return (
-    <section>
-      <div className="hc-page-head">
-        <BackLink
-          fallback={fromHome ? spaceBase : `${spaceBase}/blog`}
-          label={fromHome ? space.name : '博客'}
-        />
-      </div>
-      <BlogEditor
-        spaceId={space.id}
-        slug={space.slug}
-        apiBase={apiBase}
-        basePath={spaceBase}
-        supportsPublic={ctx.supportsPublic}
-        membersLabel={ctx.membersLabel}
-        targets={targets}
-        from={fromHome ? 'home' : undefined}
-      />
-    </section>
+    <BlogEditor
+      spaceId={space.id}
+      slug={space.slug}
+      apiBase={apiBase}
+      basePath={spaceBase}
+      supportsPublic={ctx.supportsPublic}
+      membersLabel={ctx.membersLabel}
+      targets={targets}
+      from={fromHome ? 'home' : undefined}
+      backFallback={fromHome ? spaceBase : `${spaceBase}/blog`}
+      backLabel={fromHome ? space.name : '博客'}
+    />
   )
 }
 
@@ -628,29 +679,23 @@ export async function SpaceBlogEdit({
   const targets = await listBlogTargets({ author: viewer, originalId: originalOf(post) })
 
   return (
-    <section>
-      <div className="hc-page-head">
-        <BackLink
-          fallback={`${spaceBase}/blog/${post.id}${fromHome ? '?from=home' : ''}`}
-          label="文章"
-        />
-      </div>
-      <BlogEditor
-        spaceId={space.id}
-        slug={space.slug}
-        apiBase={apiBase}
-        basePath={spaceBase}
-        postId={post.id}
-        initialTitle={post.title ?? ''}
-        initialBody={post.body}
-        initialMedia={post.media}
-        initialVisibility={post.visibility}
-        initialCategory={post.category}
-        supportsPublic={ctx.supportsPublic}
-        membersLabel={ctx.membersLabel}
-        targets={targets}
-        from={fromHome ? 'home' : undefined}
-      />
-    </section>
+    <BlogEditor
+      spaceId={space.id}
+      slug={space.slug}
+      apiBase={apiBase}
+      basePath={spaceBase}
+      postId={post.id}
+      initialTitle={post.title ?? ''}
+      initialBody={post.body}
+      initialMedia={post.media}
+      initialVisibility={post.visibility}
+      initialCategory={post.category}
+      supportsPublic={ctx.supportsPublic}
+      membersLabel={ctx.membersLabel}
+      targets={targets}
+      from={fromHome ? 'home' : undefined}
+      backFallback={`${spaceBase}/blog/${post.id}${fromHome ? '?from=home' : ''}`}
+      backLabel="文章"
+    />
   )
 }

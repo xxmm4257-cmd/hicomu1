@@ -8,11 +8,18 @@ import { Avatar } from './Avatar'
 import { activeTab, NAV_TABS, NavIcon } from './BottomTabs'
 import { CommunitySwitcher } from './CommunitySwitcher'
 
+export interface SpaceNavItem {
+  id: string
+  label: string
+  route: string
+  icon: string
+}
+
 function SidebarToggleIcon() {
   return (
     <svg
-      width="18"
-      height="18"
+      width="17"
+      height="17"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -45,20 +52,116 @@ export function CreatorSparkleIcon() {
   )
 }
 
+function SubNavIcon({ kind }: { kind: string }) {
+  const p = {
+    width: 15,
+    height: 15,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  }
+  switch (kind) {
+    case 'portal':
+      return (
+        <svg {...p}>
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+          <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+        </svg>
+      )
+    case 'chat':
+      return (
+        <svg {...p}>
+          <path d="M21 15a2 2 0 0 1-2 2H8l-4 3V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />
+        </svg>
+      )
+    case 'blog':
+      return (
+        <svg {...p}>
+          <path d="M5 4h11l3 3v13H5z" />
+          <path d="M9 10h6M9 14h6M9 18h4" />
+        </svg>
+      )
+    case 'qa':
+      return (
+        <svg {...p}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.6-2.3 2-2.3 3.4" />
+          <circle cx="12" cy="17" r=".6" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'feed':
+      return (
+        <svg {...p}>
+          <path d="M4 7h16M4 12h12M4 17h8" />
+        </svg>
+      )
+    case 'programs':
+      return (
+        <svg {...p}>
+          <path d="m9 8-4 4 4 4M15 8l4 4-4 4" />
+        </svg>
+      )
+    case 'layout':
+      return (
+        <svg {...p}>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+          <path d="M3.5 10h17M10.5 10v9.5" />
+        </svg>
+      )
+    case 'settings':
+      return (
+        <svg {...p}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3.5v2M12 18.5v2M4.9 6.5l1.6 1.2M17.5 16.3l1.6 1.2M3.5 12h2M18.5 12h2M4.9 17.5l1.6-1.2M17.5 7.7l1.6-1.2" />
+        </svg>
+      )
+    case 'home':
+      return (
+        <svg {...p}>
+          <path d="M4 10.5 12 4l8 6.5V19.5a1 1 0 0 1-1 1h-5v-5.5h-4v5.5H5a1 1 0 0 1-1-1z" />
+        </svg>
+      )
+    default:
+      return (
+        <svg {...p}>
+          <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+          <path d="M9 12h6" />
+        </svg>
+      )
+  }
+}
+
 function isPlainClick(event: React.MouseEvent<HTMLAnchorElement>): boolean {
-  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  )
 }
 
 /**
- * Gemini-inspired collapsible wide-screen rail with a fixed left icon axis:
- * every icon and avatar stays locked to the exact same X position while the
+ * Collapsible wide-screen workspace rail with a fixed left icon axis:
+ * every top-level icon and avatar stays locked to the exact same X position while the
  * rail width expands/collapses smoothly around it (zero horizontal jump).
+ * When expanded, the active community's enabled modules appear directly underneath
+ * so members jump between 主页 / 群聊 / 博客 / 问答 / 动态 in a single click.
  */
 export function SideNav({
   current,
   communities,
   roles,
   routes,
+  spaceNavItems = {},
+  homeSpace = null,
   user = null,
   signedIn = true,
   showExplore = true,
@@ -78,6 +181,8 @@ export function SideNav({
   communities: Space[]
   roles: Record<string, CommunityRole>
   routes: Record<string, string[]>
+  spaceNavItems?: Record<string, SpaceNavItem[]>
+  homeSpace?: Space | null
   user?: PublicUser | null
   signedIn?: boolean
   showExplore?: boolean
@@ -112,13 +217,34 @@ export function SideNav({
         : `@${user.username}`
     : ''
 
+  const currentRole = current ? roles[current.id] : undefined
+  const currentModules = current ? spaceNavItems[current.id] ?? [] : []
+  const isAdmin = currentRole === 'owner' || currentRole === 'admin'
+  const isBuilder = currentRole === 'builder'
+  const spaceBase = current ? `/c/${current.slug}` : ''
+  const chatBase = current ? `/messages/c/${current.slug}` : ''
+  const inCurrentCommunity = Boolean(
+    spaceBase &&
+      (currentPath === spaceBase ||
+        currentPath.startsWith(`${spaceBase}/`) ||
+        currentPath === chatBase ||
+        currentPath.startsWith(`${chatBase}/`)),
+  )
+  const homeHref = user ? `/h/${homeSpace?.slug ?? user.username}` : ''
+  const onOwnHome = Boolean(homeHref && (currentPath === homeHref || currentPath.startsWith(`${homeHref}/`)))
+
   return (
     <nav
       className="hc-side"
       data-expanded={expanded ? 'true' : 'false'}
       aria-label="主导航"
       onClick={(event) => {
-        if ((event.target as Element | null)?.closest('a, button, [role="dialog"], [role="menu"], .hc-sheet-backdrop, .hc-switcher-popover, .hc-switcher-dismiss')) return
+        if (
+          (event.target as Element | null)?.closest(
+            'a, button, [role="dialog"], [role="menu"], .hc-sheet-backdrop, .hc-switcher-popover, .hc-switcher-dismiss',
+          )
+        )
+          return
         onToggleExpand?.()
       }}
     >
@@ -134,7 +260,7 @@ export function SideNav({
                   routes={routes}
                   onSelectCommunity={onSelectCommunity}
                   onNavigateStart={onNavigateStart}
-                  avatarSize={32}
+                  avatarSize={30}
                 />
               ) : (
                 <Link
@@ -144,7 +270,9 @@ export function SideNav({
                     if (isPlainClick(event)) onNavigateStart?.('/communities')
                   }}
                 >
-                  <span className="hc-side-brand-mark" aria-hidden="true">H</span>
+                  <span className="hc-side-brand-mark" aria-hidden="true">
+                    H
+                  </span>
                   <span className="hc-side-brand-text">HiComu</span>
                 </Link>
               )}
@@ -171,14 +299,16 @@ export function SideNav({
           >
             {current ? (
               <Avatar
-                className="hc-side-avatar-circle"
+                className="hc-side-space-avatar"
                 name={current.name}
                 color={current.theme.primary}
                 image={current.avatarImage}
-                size={32}
+                size={30}
               />
             ) : (
-              <span className="hc-side-brand-mark" aria-hidden="true">H</span>
+              <span className="hc-side-brand-mark" aria-hidden="true">
+                H
+              </span>
             )}
           </button>
         )}
@@ -236,6 +366,94 @@ export function SideNav({
             )
           })}
         </div>
+
+        {expanded && signedIn && current && inCurrentCommunity ? (
+          <div className="hc-side-section" aria-label={`${current.name} 模块导航`}>
+            <div className="hc-side-section-label">{current.name}</div>
+            <div className="hc-side-subitems">
+              <Link
+                href={spaceBase}
+                className={
+                  currentPath === spaceBase
+                    ? 'hc-side-subitem hc-side-subitem-on'
+                    : 'hc-side-subitem'
+                }
+                aria-current={currentPath === spaceBase ? 'page' : undefined}
+                onClick={(event) => {
+                  if (isPlainClick(event)) onNavigateStart?.(spaceBase, current.id)
+                }}
+              >
+                <span className="hc-side-subitem-icon">
+                  <SubNavIcon kind="portal" />
+                </span>
+                <span className="hc-side-subitem-label">主页</span>
+              </Link>
+
+              {currentModules.map((mod) => {
+                const isChat = mod.route === 'chat'
+                const href = isChat ? `/messages/c/${current.slug}` : `${spaceBase}/${mod.route}`
+                const on = currentPath === href || currentPath.startsWith(`${href}/`)
+                return (
+                  <Link
+                    key={mod.route}
+                    href={href}
+                    className={on ? 'hc-side-subitem hc-side-subitem-on' : 'hc-side-subitem'}
+                    aria-current={on ? 'page' : undefined}
+                    onClick={(event) => {
+                      if (isPlainClick(event)) onNavigateStart?.(href, current.id)
+                    }}
+                  >
+                    <span className="hc-side-subitem-icon">
+                      <SubNavIcon kind={mod.icon} />
+                    </span>
+                    <span className="hc-side-subitem-label">{mod.label}</span>
+                  </Link>
+                )
+              })}
+
+              {isAdmin || isBuilder ? (
+                <>
+                  <Link
+                    href={`${spaceBase}/settings/layout`}
+                    className={
+                      currentPath.startsWith(`${spaceBase}/settings/layout`)
+                        ? 'hc-side-subitem hc-side-subitem-on'
+                        : 'hc-side-subitem hc-side-subitem-muted'
+                    }
+                    onClick={(event) => {
+                      if (isPlainClick(event))
+                        onNavigateStart?.(`${spaceBase}/settings/layout`, current.id)
+                    }}
+                  >
+                    <span className="hc-side-subitem-icon">
+                      <SubNavIcon kind="layout" />
+                    </span>
+                    <span className="hc-side-subitem-label">布局与装扮</span>
+                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      href={`${spaceBase}/settings`}
+                      className={
+                        currentPath === `${spaceBase}/settings`
+                          ? 'hc-side-subitem hc-side-subitem-on'
+                          : 'hc-side-subitem hc-side-subitem-muted'
+                      }
+                      onClick={(event) => {
+                        if (isPlainClick(event))
+                          onNavigateStart?.(`${spaceBase}/settings`, current.id)
+                      }}
+                    >
+                      <span className="hc-side-subitem-icon">
+                        <SubNavIcon kind="settings" />
+                      </span>
+                      <span className="hc-side-subitem-label">空间管理</span>
+                    </Link>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="hc-side-foot">
@@ -260,30 +478,47 @@ export function SideNav({
               </span>
               <span className="hc-side-item-label">{creatorLabel}</span>
             </button>
-            <Link
-              href="/me"
-              className="hc-side-item hc-side-user-item"
-              aria-label={`前往个人中心：${user.displayName}`}
-              title={expanded ? undefined : user.displayName}
-              data-tour="nav-user"
-              onClick={(event) => {
-                if (isPlainClick(event)) onNavigateStart?.('/me')
-              }}
-            >
-              <span className="hc-side-item-icon">
-                <Avatar
-                  className="hc-side-avatar-circle"
-                  name={user.displayName}
-                  color={user.avatarColor}
-                  image={user.avatarImage}
-                  size={30}
-                />
-              </span>
-              <span className="hc-side-user-meta">
-                <span className="hc-side-user-name">{user.displayName}</span>
-                <span className="hc-side-user-sub">{roleSubtitle}</span>
-              </span>
-            </Link>
+            <div className="hc-side-user-row">
+              <Link
+                href="/me"
+                className="hc-side-item hc-side-user-item"
+                aria-label={`前往个人中心：${user.displayName}`}
+                title={expanded ? undefined : user.displayName}
+                data-tour="nav-user"
+                onClick={(event) => {
+                  if (isPlainClick(event)) onNavigateStart?.('/me')
+                }}
+              >
+                <span className="hc-side-item-icon">
+                  <Avatar
+                    className="hc-side-avatar-circle"
+                    name={user.displayName}
+                    color={user.avatarColor}
+                    image={user.avatarImage}
+                    size={28}
+                  />
+                </span>
+                <span className="hc-side-user-meta">
+                  <span className="hc-side-user-name">{user.displayName}</span>
+                  <span className="hc-side-user-sub">{roleSubtitle}</span>
+                </span>
+              </Link>
+              {expanded && homeHref ? (
+                <Link
+                  href={homeHref}
+                  className={
+                    onOwnHome ? 'hc-side-home-btn hc-side-home-btn-on' : 'hc-side-home-btn'
+                  }
+                  aria-label="进入我的家"
+                  title="我的家"
+                  onClick={(event) => {
+                    if (isPlainClick(event)) onNavigateStart?.(homeHref)
+                  }}
+                >
+                  <SubNavIcon kind="home" />
+                </Link>
+              ) : null}
+            </div>
           </>
         ) : (
           <Link

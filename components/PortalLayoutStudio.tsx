@@ -1,10 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { isCommunityPluginId } from '@/lib/plugin-catalog'
 import { defaultConfigFromSchema } from '@/lib/community-plugin-shared'
 import { isAudioMediaUrl, isCommunityMediaUrl } from '@/lib/media-url'
+import type { HomeLayoutPreset } from '@/lib/portal-layout-presets'
+import type { StudioInstalledPluginRow } from '@/lib/space-installed-plugins'
 import {
   applyStudioModuleAction,
   buildStudioFallback,
@@ -35,6 +38,7 @@ import type { PortalStream } from '@/lib/portal'
 import type { SpaceAgentLayoutProposal } from '@/lib/ai-space-agent'
 import { PortalLayoutControls, type StudioPlacer } from './PortalLayoutControls'
 import { PortalModuleSettingsDialog } from './PortalModuleSettingsDialog'
+import { SpaceAppearance } from './SpaceAppearance'
 import { SpaceLayerEditor } from './SpaceLayerEditor'
 import { SpacePluginLayers, type SerializedPluginRuntime } from './SpacePluginLayers'
 import { ExpertPluginEditor } from './ExpertPluginEditor'
@@ -78,6 +82,8 @@ export function PortalLayoutStudio({
   kind,
   space,
   basePath,
+  backHref,
+  backLabel = '返回空间',
   memberCount = 0,
   owner,
   blogEnabled,
@@ -87,6 +93,8 @@ export function PortalLayoutStudio({
   catalog,
   installedIds,
   enabledIds,
+  installedPlugins = [],
+  canUninstallPlugins = true,
   streams,
   initialBackdrop = null,
   initialOverlays = [],
@@ -100,6 +108,8 @@ export function PortalLayoutStudio({
   kind: SpaceKind
   space: Space
   basePath: string
+  backHref?: string
+  backLabel?: string
   memberCount?: number
   owner?: User | null
   blogEnabled: boolean
@@ -109,6 +119,8 @@ export function PortalLayoutStudio({
   catalog: PluginManifest[]
   installedIds: string[]
   enabledIds: string[]
+  installedPlugins?: StudioInstalledPluginRow[]
+  canUninstallPlugins?: boolean
   streams: PortalStream[]
   initialBackdrop?: SpaceBackdropConfig | null
   initialOverlays?: SpaceOverlayConfig[]
@@ -159,14 +171,56 @@ export function PortalLayoutStudio({
 
   const [installed, setInstalled] = useState<Set<string>>(new Set(installedIds))
   const [enabled, setEnabled] = useState<Set<string>>(new Set(enabledIds))
+  const [installedPluginList, setInstalledPluginList] =
+    useState<StudioInstalledPluginRow[]>(installedPlugins)
+  const [busyPluginId, setBusyPluginId] = useState<string | null>(null)
   const [settingsModuleId, setSettingsModuleId] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [device, setDevice] = useState<PortalDevice>('desktop')
+  const [editMode, setEditMode] = useState<'quick' | 'canvas'>('canvas')
+  const [isMobileViewport, setIsMobileViewport] = useState(false)
+  const [activePreset, setActivePreset] = useState<HomeLayoutPreset | null>(null)
+  const [layerPanel, setLayerPanel] = useState<'none' | 'skin' | 'layers'>('none')
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const moreMenuRef = useRef<HTMLDivElement | null>(null)
   const [busyAdd, setBusyAdd] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [dragPlugin, setDragPlugin] = useState<PaletteOption | null>(null)
   const dragPluginRef = useRef<PaletteOption | null>(null)
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)')
+    if (mq.matches) {
+      setIsMobileViewport(true)
+      setEditMode('quick')
+      setDevice('mobile')
+    }
+    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  useEffect(() => {
+    if (!moreMenuOpen) return
+    function onPointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !moreMenuRef.current?.contains(event.target)) {
+        setMoreMenuOpen(false)
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setMoreMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [moreMenuOpen])
 
   const saveTimer = useRef<number | null>(null)
   const savingRef = useRef(false)
@@ -538,6 +592,21 @@ export function PortalLayoutStudio({
       setEnabled((prev) => new Set([...prev, ...payload.touchedPluginIds]))
     }
     if (payload.plugins.length > 0) {
+      setInstalledPluginList((prev) => {
+        const map = new Map(prev.map((row) => [row.id, row] as const))
+        for (const p of payload.plugins) {
+          const existing = map.get(p.id)
+          map.set(p.id, {
+            id: p.id,
+            name: p.name,
+            enabled: true,
+            delisted: false,
+            version: existing?.version ?? '0.1.0',
+            surfaces: existing?.surfaces ?? [],
+          })
+        }
+        return [...map.values()]
+      })
       const incomingManifests: PluginManifest[] = payload.plugins.map((p) => ({
         id: p.id,
         name: p.name,
@@ -911,11 +980,188 @@ export function PortalLayoutStudio({
     }
   }
 
+  const handleToggleInstalledPlugin = useCallback(
+    async (pluginId: string, nextEnabled: boolean) => {
+      if (busyPluginId) return
+      setBusyPluginId(pluginId)
+      setError('')
+      try {
+        const res = await fetch(`${apiBase}/plugins`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pluginId, enabled: nextEnabled }),
+        })
+        const data = (await res.json().catch(() => null)) as {
+          message?: unknown
+          error?: unknown
+          runtime?: unknown
+        } | null
+        if (!res.ok) {
+          setError(
+            typeof data?.message === 'string' && data.message
+              ? data.message
+              : typeof data?.error === 'string' && data.error
+                ? data.error
+                : '插件状态修改失败',
+          )
+          return
+        }
+        const rt = data?.runtime
+        if (
+          nextEnabled &&
+          rt &&
+          typeof rt === 'object' &&
+          'pluginId' in rt &&
+          typeof (rt as { pluginId?: unknown }).pluginId === 'string'
+        ) {
+          const serialized = rt as SerializedPluginRuntime
+          setLiveRuntimes((prev) => ({ ...prev, [serialized.pluginId]: serialized }))
+        }
+        setEnabled((prev) => {
+          const next = new Set(prev)
+          if (nextEnabled) next.add(pluginId)
+          else next.delete(pluginId)
+          return next
+        })
+        setInstalledPluginList((prev) =>
+          prev.map((row) => (row.id === pluginId ? { ...row, enabled: nextEnabled } : row)),
+        )
+        setMessage(nextEnabled ? '插件已启用' : '插件已停用')
+        router.refresh()
+      } catch {
+        setError('网络异常，请稍后再试')
+      } finally {
+        setBusyPluginId(null)
+      }
+    },
+    [apiBase, busyPluginId, router],
+  )
+
+  const handleUninstallInstalledPlugin = useCallback(
+    async (pluginId: string) => {
+      if (busyPluginId) return
+      setBusyPluginId(pluginId)
+      setError('')
+      try {
+        const res = await fetch(`${apiBase}/plugins`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pluginId, uninstall: true }),
+        })
+        const data = (await res.json().catch(() => null)) as {
+          message?: unknown
+          error?: unknown
+        } | null
+        if (!res.ok) {
+          setError(
+            typeof data?.message === 'string' && data.message
+              ? data.message
+              : typeof data?.error === 'string' && data.error
+                ? data.error
+                : '卸载插件失败',
+          )
+          return
+        }
+        setInstalled((prev) => {
+          const next = new Set(prev)
+          next.delete(pluginId)
+          return next
+        })
+        setEnabled((prev) => {
+          const next = new Set(prev)
+          next.delete(pluginId)
+          return next
+        })
+        setInstalledPluginList((prev) => prev.filter((row) => row.id !== pluginId))
+        // Sync local canvas state with server-side uninstall cleanup.
+        const remainingModules = modulesRef.current.filter((m) => m.pluginId !== pluginId)
+        const removedModuleIds = new Set(
+          modulesRef.current.filter((m) => m.pluginId === pluginId).map((m) => m.id),
+        )
+        modulesRef.current = remainingModules
+        setModules(remainingModules)
+        if (settingsModuleId && removedModuleIds.has(settingsModuleId)) {
+          setSettingsModuleId(null)
+        }
+        if (backdropRef.current?.pluginId === pluginId) {
+          backdropRef.current = null
+          setBackdrop(null)
+        }
+        if (overlaysRef.current.some((o) => o.pluginId === pluginId)) {
+          const nextOverlays = overlaysRef.current.filter((o) => o.pluginId !== pluginId)
+          overlaysRef.current = nextOverlays
+          setOverlays(nextOverlays)
+        }
+        if (skinRef.current?.pluginId === pluginId) {
+          const nextSkin = { ...skinRef.current, pluginId: null }
+          skinRef.current = nextSkin
+          setSkin(nextSkin)
+        }
+        const cleanedLayouts = savedPortal.current.layouts
+          ? {
+              desktop: savedPortal.current.layouts.desktop.filter(
+                (p) => !removedModuleIds.has(p.moduleId),
+              ),
+              mobile: savedPortal.current.layouts.mobile.filter(
+                (p) => !removedModuleIds.has(p.moduleId),
+              ),
+            }
+          : undefined
+        const nextSaved: PortalConfig = {
+          ...savedPortal.current,
+          modules: remainingModules,
+          ...(cleanedLayouts ? { layouts: cleanedLayouts } : {}),
+          backdrop: backdropRef.current,
+          overlays: overlaysRef.current,
+          skin: skinRef.current,
+        }
+        savedPortal.current = nextSaved
+        setStudioPortal(nextSaved)
+        setMessage('已卸载插件并清理挂载')
+        router.refresh()
+      } catch {
+        setError('网络异常，请稍后再试')
+      } finally {
+        setBusyPluginId(null)
+      }
+    },
+    [apiBase, busyPluginId, router, settingsModuleId],
+  )
+
   const denseHome = space.kind === 'community' && space.homeStyle === 'hc'
   const activeSettingsModule = settingsModuleId
     ? modules.find((m) => m.id === settingsModuleId) ?? null
     : null
   const dialogPlugin = activeSettingsModule ? catalogById.get(activeSettingsModule.pluginId) : undefined
+
+  const resolvedCanvasModules = useMemo(
+    () =>
+      modules.flatMap(({ pluginId, ...module }) => {
+        const plugin = catalogById.get(pluginId)
+        return plugin &&
+          (enabled.has(pluginId) || (pluginId === 'space-header' && !installed.has(pluginId)))
+          ? [{ ...module, plugin }]
+          : []
+      }),
+    [modules, catalogById, enabled, installed],
+  )
+
+  const effectiveBackdrop =
+    backdrop && (!isCommunityPluginId(backdrop.pluginId) || enabled.has(backdrop.pluginId))
+      ? backdrop
+      : null
+  const effectiveOverlays = overlays.filter(
+    (ov) => !isCommunityPluginId(ov.pluginId) || enabled.has(ov.pluginId),
+  )
+  const effectiveSkin =
+    skin?.pluginId && isCommunityPluginId(skin.pluginId) && !enabled.has(skin.pluginId)
+      ? { ...skin, pluginId: null }
+      : skin
+
+  const activeLayerCount =
+    (effectiveBackdrop?.enabled ? 1 : 0) + effectiveOverlays.filter((o) => o.enabled).length
+  const currentLayouts =
+    studioPortal.layouts ?? buildStudioFallback(resolvedCanvasModules.map((m) => m.id))
 
   return (
     <div
@@ -941,7 +1187,10 @@ export function PortalLayoutStudio({
       <StudioPalette
         spaceId={space.id}
         options={addOptions}
+        installedPlugins={installedPluginList}
+        canUninstall={canUninstallPlugins}
         busyAdd={busyAdd}
+        busyPluginId={busyPluginId}
         disabled={layoutSaving}
         saving={saving || layoutSaving}
         message={message}
@@ -953,7 +1202,253 @@ export function PortalLayoutStudio({
         onDragStartOption={handlePaletteDragStart}
         onDragEndOption={handlePaletteDragEnd}
         onClickOption={handlePaletteClick}
+        onTogglePluginEnabled={(pid, next) => void handleToggleInstalledPlugin(pid, next)}
+        onUninstallPlugin={(pid) => void handleUninstallInstalledPlugin(pid)}
       />
+
+      {/* Unified single-row workbench topbar */}
+      <header className="hc-card hc-studio-topbar" aria-label="装扮工作台工具栏">
+        <div className="hc-studio-topbar-group hc-studio-topbar-left">
+          <Link className="hc-studio-back-link" href={backHref ?? basePath}>
+            ← {backLabel}
+          </Link>
+          <span className="hc-studio-topbar-sep" aria-hidden="true" />
+          <SpaceAppearance space={space} apiBase={apiBase} inline />
+          <button
+            type="button"
+            data-layer-trigger="skin"
+            className={`hc-layer-tab${layerPanel === 'skin' ? ' hc-layer-tab-active' : ''}`}
+            aria-expanded={layerPanel === 'skin'}
+            onClick={() => {
+              setMoreMenuOpen(false)
+              setLayerPanel((cur) => (cur === 'skin' ? 'none' : 'skin'))
+            }}
+          >
+            皮肤与背景
+            <svg className="hc-layer-tab-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="m2.5 4.5 3.5 3 3.5-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
+          <div className="hc-studio-more-wrap" ref={moreMenuRef}>
+            <button
+              type="button"
+              className={`hc-layer-tab${moreMenuOpen || layerPanel === 'layers' || activePreset ? ' hc-layer-tab-active' : ''}`}
+              aria-expanded={moreMenuOpen}
+              onClick={() => setMoreMenuOpen((open) => !open)}
+            >
+              更多
+              <svg className="hc-layer-tab-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="m2.5 4.5 3.5 3 3.5-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+
+            {moreMenuOpen ? (
+              <div className="hc-card hc-studio-more-menu" role="menu" aria-label="更多布局选项">
+                <div className="hc-studio-more-section">
+                  <span className="hc-studio-more-label">快速排布</span>
+                  <div className="hc-studio-more-pills">
+                    <button
+                      type="button"
+                      className={`hc-studio-more-pill${activePreset === 'bento' ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setActivePreset('bento')
+                        setMoreMenuOpen(false)
+                      }}
+                    >
+                      居中便当
+                    </button>
+                    <button
+                      type="button"
+                      className={`hc-studio-more-pill${activePreset === 'focus' ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setActivePreset('focus')
+                        setMoreMenuOpen(false)
+                      }}
+                    >
+                      主角型
+                    </button>
+                    <button
+                      type="button"
+                      className={`hc-studio-more-pill${activePreset === 'index' ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setActivePreset('index')
+                        setMoreMenuOpen(false)
+                      }}
+                    >
+                      索引型
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hc-studio-more-section">
+                  <span className="hc-studio-more-label">页面对齐</span>
+                  <div className="hc-mode-switch" role="group" aria-label="页面内容对齐">
+                    <button
+                      type="button"
+                      className={`hc-mode-switch-btn${contentAlign !== 'center' ? ' hc-mode-switch-btn-active' : ''}`}
+                      aria-pressed={contentAlign !== 'center'}
+                      onClick={() => updateContentAlign('top')}
+                    >
+                      默认铺排
+                    </button>
+                    <button
+                      type="button"
+                      className={`hc-mode-switch-btn${contentAlign === 'center' ? ' hc-mode-switch-btn-active' : ''}`}
+                      aria-pressed={contentAlign === 'center'}
+                      onClick={() => updateContentAlign('center')}
+                    >
+                      页面居中
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hc-studio-more-section">
+                  <span className="hc-studio-more-label">编辑方式</span>
+                  <div className="hc-mode-switch" role="group" aria-label="编辑方式">
+                    <button
+                      type="button"
+                      className={`hc-mode-switch-btn${editMode === 'canvas' ? ' hc-mode-switch-btn-active' : ''}`}
+                      aria-pressed={editMode === 'canvas'}
+                      onClick={() => setEditMode('canvas')}
+                    >
+                      画布
+                    </button>
+                    <button
+                      type="button"
+                      className={`hc-mode-switch-btn${editMode === 'quick' ? ' hc-mode-switch-btn-active' : ''}`}
+                      aria-pressed={editMode === 'quick'}
+                      onClick={() => setEditMode('quick')}
+                    >
+                      轻编
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hc-studio-more-divider" />
+
+                <button
+                  type="button"
+                  data-layer-trigger="layers"
+                  className="hc-studio-more-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false)
+                    setLayerPanel((cur) => (cur === 'layers' ? 'none' : 'layers'))
+                  }}
+                >
+                  <span>动态层与彩蛋</span>
+                  <span className="hc-studio-more-meta">
+                    {activeLayerCount > 0 ? `已开 ${activeLayerCount}` : '设置 →'}
+                  </span>
+                </button>
+
+                {kind === 'community' ? (
+                  <a
+                    className="hc-studio-more-item"
+                    href={`/api/communities/${space.id}/template`}
+                    download
+                    onClick={() => setMoreMenuOpen(false)}
+                  >
+                    <span>导出结构文件（模板）</span>
+                    <span className="hc-studio-more-meta">JSON</span>
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="hc-studio-topbar-group hc-studio-topbar-right">
+          {(!isMobileViewport || editMode === 'canvas') && (
+            <div className="hc-mode-switch" role="group" aria-label="预览设备">
+              <button
+                type="button"
+                className={`hc-mode-switch-btn${device === 'desktop' ? ' hc-mode-switch-btn-active' : ''}`}
+                aria-pressed={device === 'desktop'}
+                onClick={() => setDevice('desktop')}
+              >
+                桌面
+              </button>
+              <button
+                type="button"
+                className={`hc-mode-switch-btn${device === 'mobile' ? ' hc-mode-switch-btn-active' : ''}`}
+                aria-pressed={device === 'mobile'}
+                onClick={() => setDevice('mobile')}
+              >
+                手机
+              </button>
+            </div>
+          )}
+
+          {kind !== 'explore' ? (
+            <button
+              type="button"
+              className={`hc-portal-action hc-portal-sync-btn${layoutSync !== 'independent' ? ' hc-portal-action-primary' : ''}`}
+              aria-pressed={layoutSync !== 'independent'}
+              disabled={saving || layoutSaving}
+              onClick={() =>
+                handleChangeLayoutSync(layoutSync === 'independent' ? 'content' : 'independent')
+              }
+              title={
+                layoutSync === 'linked'
+                  ? '桌面排布与增删自动拟合到手机；点击解锁为双端独立微调'
+                  : layoutSync === 'content'
+                    ? '增删模块同步双端，保留手机现有微调；点击解锁'
+                    : '双端独立微调中；点击重新锁定内容同步'
+              }
+            >
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none">
+                {layoutSync !== 'independent' ? (
+                  <>
+                    <rect x="3" y="7" width="10" height="7" rx="1.8" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </>
+                ) : (
+                  <>
+                    <rect x="3" y="7" width="10" height="7" rx="1.8" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 4.7-1.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </>
+                )}
+              </svg>
+              <span>
+                {layoutSync === 'linked'
+                  ? '同步中'
+                  : layoutSync === 'content'
+                    ? '内容同步'
+                    : '独立微调'}
+              </span>
+            </button>
+          ) : null}
+
+          {kind !== 'explore' && device === 'mobile' && layoutSync !== 'linked' ? (
+            <button
+              type="button"
+              className="hc-portal-action"
+              disabled={saving || layoutSaving}
+              onClick={() => {
+                const fitted = fitMobileFromDesktop(currentLayouts.desktop, resolvedCanvasModules)
+                void saveLayouts({ ...currentLayouts, mobile: fitted }, false, undefined, 'linked')
+              }}
+              title="按当前桌面排布重新拟合手机端布局"
+            >
+              按桌面拟合
+            </button>
+          ) : null}
+
+          <label className="hc-studio-expert-toggle" title="切换专家模式，直接编辑自定义插件代码">
+            <span>专家模式</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={expertMode}
+              className={`hc-mini-switch${expertMode ? ' is-on' : ''}`}
+              onClick={() => setExpertMode((v) => !v)}
+            >
+              <span className="hc-mini-switch-thumb" aria-hidden="true" />
+            </button>
+          </label>
+        </div>
+      </header>
 
       <SpaceLayerEditor
         apiBase={apiBase}
@@ -963,6 +1458,9 @@ export function PortalLayoutStudio({
         skin={skin}
         contentAlign={contentAlign}
         expertMode={expertMode}
+        panel={layerPanel}
+        onPanelChange={setLayerPanel}
+        hideBar
         onToggleExpertMode={setExpertMode}
         onEnsurePlugin={ensurePlugin}
         onChangeBackdrop={updateBackdrop}
@@ -976,9 +1474,9 @@ export function PortalLayoutStudio({
       <SpacePluginLayers
         spaceId={space.id}
         spaceKind={space.kind}
-        backdrop={backdrop}
-        overlays={overlays}
-        skin={skin}
+        backdrop={effectiveBackdrop}
+        overlays={effectiveOverlays}
+        skin={effectiveSkin}
         runtimes={liveRuntimes}
         isLiveOverride
         previewUserTheme={previewSkinTheme}
@@ -1019,8 +1517,12 @@ export function PortalLayoutStudio({
           )}
           <PortalLayoutControls
             portal={studioPortal}
+            device={device}
+            editMode={editMode}
+            isMobileViewport={isMobileViewport}
+            preset={activePreset}
+            onClosePreset={() => setActivePreset(null)}
             layoutSync={layoutSync}
-            onChangeLayoutSync={kind !== 'explore' ? handleChangeLayoutSync : undefined}
             contentAlign={contentAlign}
             onChangeContentAlign={updateContentAlign}
             busy={saving || layoutSaving || Boolean(busyAdd)}
@@ -1036,8 +1538,6 @@ export function PortalLayoutStudio({
               placeInGridRef.current = placer
             }}
             onDuplicate={(id) => duplicate(modulesRef.current.findIndex((item) => item.id === id))}
-            onUndo={undoStack.length > 0 ? handleGlobalUndo : undefined}
-            onRedo={redoStack.length > 0 ? handleGlobalRedo : undefined}
             proposal={layoutProposal}
             onProposalDecision={async (confirm) => {
               if (
@@ -1056,13 +1556,7 @@ export function PortalLayoutStudio({
             canWrite={false}
             showEmpty
             pluginRuntimes={liveRuntimes}
-            modules={modules.flatMap(({ pluginId, ...module }) => {
-              const plugin = catalogById.get(pluginId)
-              return plugin &&
-                (enabled.has(pluginId) || (pluginId === 'space-header' && !installed.has(pluginId)))
-                ? [{ ...module, plugin }]
-                : []
-            })}
+            modules={resolvedCanvasModules}
           />
         </div>
       </SpacePluginLayers>

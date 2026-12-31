@@ -83,6 +83,10 @@ export async function loadCommunities(): Promise<Space[]> {
   return (await loadSpaces()).filter((space) => space.kind === 'community')
 }
 
+export async function listHomes(): Promise<Space[]> {
+  return (await loadSpaces()).filter((space) => space.kind === 'home')
+}
+
 /**
  * Save a community list without dropping homes.
  *

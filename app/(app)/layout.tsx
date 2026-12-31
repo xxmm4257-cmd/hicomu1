@@ -2,12 +2,13 @@ import { cookies } from 'next/headers'
 import { optionalUser } from '@/lib/session'
 import { listCommunitiesForUser, getMembership, getExploreSpace, getHomeForUser } from '@/lib/communities'
 import { getPrefs } from '@/lib/prefs'
-import { getEnabledPlugins } from '@/lib/plugins/host'
+import { getEnabledPlugins, loadCommunityManifest } from '@/lib/plugins/host'
 import { loadResolvedPersonalShell } from '@/lib/personal-plugins'
 import { hasSiteDefaultAiConfig } from '@/lib/ai-plugin-gen'
 import { isSiteAdmin, publicUser } from '@/lib/users'
 import { listInbox } from '@/lib/inbox'
 import { Shell } from '@/components/Shell'
+import type { SpaceNavItem } from '@/components/SideNav'
 import type { CommunityRole, Prefs } from '@/lib/types'
 
 const GUEST_PREFS: Prefs = {
@@ -31,23 +32,50 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const roles: Record<string, CommunityRole> = {}
   /** Which plugin nav routes the switcher may preserve when changing community. */
   const routes: Record<string, string[]> = {}
+  /** Enabled module navigation items per community for direct wide-screen sidebar access. */
+  const spaceNavItems: Record<string, SpaceNavItem[]> = {}
   if (user) {
     await Promise.all(
       communities.map(async (community) => {
-        const [membership, pluginsResult] = await Promise.all([
+        const [membership, pluginsResult, manifest] = await Promise.all([
           getMembership(community.id, user.username),
           getEnabledPlugins(community.id).catch(() => null),
+          loadCommunityManifest(community.id).catch(() => null),
         ])
         if (membership) roles[community.id] = membership.role
-        routes[community.id] = pluginsResult
-          ? [
-              ...new Set(
-                pluginsResult.flatMap((plugin) =>
-                  plugin.surfaces.flatMap((surface) => (surface.type === 'nav' ? [surface.route] : [])),
-                ),
-              ),
-            ]
-          : []
+        const pluginById = new Map((pluginsResult ?? []).map((plugin) => [plugin.id, plugin]))
+        const allNavRoutes = new Set<string>()
+        if (pluginsResult) {
+          for (const plugin of pluginsResult) {
+            for (const surface of plugin.surfaces) {
+              if (surface.type === 'nav') allNavRoutes.add(surface.route)
+            }
+          }
+        }
+        routes[community.id] = [...allNavRoutes]
+
+        // Only expose modules that are actually mounted on the community portal (never
+        // background/unmounted plugins or pure skin/backdrop/overlay layers).
+        const mountedOrder: string[] = manifest?.portal?.modules?.length
+          ? manifest.portal.modules.map((mod) => mod.pluginId)
+          : (manifest?.layout ?? [])
+        const navItems: SpaceNavItem[] = []
+        const seenRoutes = new Set<string>()
+        for (const pluginId of mountedOrder) {
+          const plugin = pluginById.get(pluginId)
+          if (!plugin) continue
+          const navSurface = plugin.surfaces.find((surface) => surface.type === 'nav')
+          if (!navSurface || navSurface.type !== 'nav' || seenRoutes.has(navSurface.route)) continue
+          seenRoutes.add(navSurface.route)
+          const matchedModule = manifest?.portal?.modules?.find((mod) => mod.pluginId === pluginId)
+          navItems.push({
+            id: plugin.id,
+            label: matchedModule?.title?.trim() || navSurface.label || plugin.name,
+            route: navSurface.route,
+            icon: plugin.icon || plugin.id,
+          })
+        }
+        spaceNavItems[community.id] = navItems
       }),
     )
   }
@@ -76,6 +104,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       communities={communities}
       roles={roles}
       routes={routes}
+      spaceNavItems={spaceNavItems}
       prefs={prefs}
       selectedSpaceId={selectedSpaceId}
       exploreSpace={exploreSpace}

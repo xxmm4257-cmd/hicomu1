@@ -45,6 +45,7 @@ export function SpaceHeader({
       : `${ownerName} 的家 · ${visibilityText}`
     : `${memberCount} 位成员`
   const intro = config.showIntro ? space.intro.trim() : ''
+  const ownerTags = isHome && Array.isArray(owner?.tags) ? owner.tags : []
 
   if (config.style === 'hc') {
     return (
@@ -59,7 +60,19 @@ export function SpaceHeader({
         {config.showCompose && blogEnabled && canWrite ? (
           <Link className="hc-compose hc-hc-compose" href={`${basePath}/blog/new?from=home`}>
             <span className="hc-compose-icon" aria-hidden="true">
-              ✏️
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
             </span>
             <span className="hc-compose-hint">写点什么吧？</span>
           </Link>
@@ -79,6 +92,16 @@ export function SpaceHeader({
           </span>
         </div>
         {intro ? <p className="hc-hint hc-home-intro">{intro}</p> : null}
+        {ownerTags.length > 0 ? (
+          <div className="hc-home-tags" aria-label="个人 tag">
+            {ownerTags.map((tag) => (
+              <span key={tag} className="hc-home-tag">
+                <span className="hc-home-tag-hash" aria-hidden="true">#</span>
+                <span>{tag}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
       </header>
     )
   }
@@ -96,7 +119,19 @@ export function SpaceHeader({
       </span>
       {intro ? <p>{intro}</p> : null}
       {isHome ? (
-        <span className="hc-member-count">{subtitle}</span>
+        <div className="hc-hero-meta">
+          <span className="hc-member-count">{subtitle}</span>
+          {ownerTags.length > 0 ? (
+            <div className="hc-hero-tags" aria-label="个人 tag">
+              {ownerTags.map((tag) => (
+                <span key={tag} className="hc-hero-tag">
+                  <span className="hc-hero-tag-hash" aria-hidden="true">#</span>
+                  <span>{tag}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
       ) : config.showMemberCount ? (
         <span className="hc-member-count">{subtitle}</span>
       ) : null}

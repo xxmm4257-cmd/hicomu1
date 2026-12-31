@@ -17,6 +17,7 @@ export default async function ProfilePage() {
           displayName: user.displayName,
           avatarColor: user.avatarColor,
           avatarImage: user.avatarImage ?? null,
+          tags: user.tags ?? [],
         }}
       />
     </section>

@@ -136,10 +136,10 @@ export function NotificationCenter({ initial }: { initial: NotificationView[] })
         <div className="hc-empty">
           <p>
             {filter === 'all'
-              ? '还没有收到博客评论或点赞通知。'
+              ? '暂时没有新通知。'
               : filter === 'blog_comment'
-                ? '还没有收到评论通知。'
-                : '还没有收到点赞通知。'}
+                ? '暂时没有评论通知。'
+                : '暂时没有点赞通知。'}
           </p>
         </div>
       ) : (

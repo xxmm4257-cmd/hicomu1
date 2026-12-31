@@ -7,10 +7,9 @@ import { listPluginsForSpace, spacePluginMap } from '@/lib/community-plugins'
 import { hasSiteDefaultAiConfig } from '@/lib/ai-plugin-gen'
 import { moduleCatalogFor } from '@/lib/plugin-catalog'
 import { resolvePortalModules, type PortalStream } from '@/lib/portal'
+import { listStudioInstalledPlugins } from '@/lib/space-installed-plugins'
 import { exploreStreamItems, listPublicExplore } from '@/lib/explore'
-import { BackLink } from '@/components/BackLink'
 import { PortalLayoutStudio } from '@/components/PortalLayoutStudio'
-import { SpaceAppearance } from '@/components/SpaceAppearance'
 import type { SerializedPluginRuntime } from '@/components/SpacePluginLayers'
 
 /**
@@ -28,6 +27,7 @@ export default async function ExploreLayoutPage() {
     spacePluginMap(space.id, user.username),
     listPluginsForSpace(space.id, user.username),
   ])
+  const installedPlugins = await listStudioInstalledPlugins(space.id, manifest)
   const modules = resolvePortalModules(manifest, [], 'explore', customPluginMap)
   const items = await listPublicExplore(20)
   // Same adapter as the live page: the studio canvas renders the real explore cards.
@@ -65,16 +65,13 @@ export default async function ExploreLayoutPage() {
 
   return (
     <section>
-      <div className="hc-page-head">
-        <BackLink fallback="/me/settings/site" label="站点管理" />
-      </div>
-      <h1 className="hc-page-title">探索页 · 布局与外观</h1>
-      <SpaceAppearance space={space} apiBase="/api/explore" />
       <PortalLayoutStudio
         apiBase="/api/explore"
         kind="explore"
         space={space}
         basePath="/explore"
+        backHref="/explore"
+        backLabel="返回探索"
         blogEnabled={false}
         initialModules={modules.map((module) => ({
           id: module.id,
@@ -87,6 +84,7 @@ export default async function ExploreLayoutPage() {
         catalog={moduleCatalogFor('explore', availablePlugins)}
         installedIds={installedIds}
         enabledIds={enabledIds}
+        installedPlugins={installedPlugins}
         streams={streams}
         initialBackdrop={manifest.portal?.backdrop ?? null}
         initialOverlays={manifest.portal?.overlays ?? []}

@@ -4,18 +4,27 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 /** Plain-text comment composer; comments are child Content rows on the server. */
-export function BlogCommentForm({ spaceId, postId }: { spaceId: string; postId: string }) {
+export function BlogCommentForm({
+  spaceId,
+  apiBase,
+  postId,
+}: {
+  spaceId: string
+  apiBase?: string
+  postId: string
+}) {
   const [body, setBody] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const router = useRouter()
+  const endpointBase = apiBase ?? `/api/communities/${spaceId}`
 
   async function submit() {
     if (busy || !body.trim()) return
     setBusy(true)
     setError('')
     try {
-      const res = await fetch(`/api/communities/${spaceId}/blog/comments`, {
+      const res = await fetch(`${endpointBase}/blog/comments`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ postId, body }),

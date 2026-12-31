@@ -63,7 +63,11 @@ export const NAV_TABS: NavTab[] = [
     href: '/explore',
     label: '探索',
     icon: 'explore',
-    match: (pathname) => pathname === '/explore' || pathname.startsWith('/explore/'),
+    match: (pathname) =>
+      pathname === '/explore' ||
+      pathname.startsWith('/explore/') ||
+      pathname === '/roam' ||
+      pathname.startsWith('/roam/'),
   },
   {
     href: '/me',

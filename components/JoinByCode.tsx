@@ -15,19 +15,16 @@ async function errorText(res: Response, fallback: string): Promise<string> {
 }
 
 /**
- * The missing half of "创建或加入社区": type a code, and the page walks you to the
- * community it opens. Before this the only way in was a link that already carried the
- * code, which meant someone had to send you the full URL by hand.
- *
- * Two steps, deliberately separate: resolving the code reveals which community it
- * belongs to, and only then does the join card's normal POST run. Merging them would
- * mean a typo immediately burned a use.
+ * Compact single-row invite-code join bar at the top of `/communities/new`.
+ * Resolves the code to a community slug first so a typo never consumes an invite use.
  */
 export function JoinByCode({ initialCode = '' }: { initialCode?: string }) {
   const [code, setCode] = useState(initialCode)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const router = useRouter()
+
+  const ready = code.trim().length > 0
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -51,8 +48,6 @@ export function JoinByCode({ initialCode = '' }: { initialCode?: string }) {
         setError('邀请码无效或已过期')
         return
       }
-      // Land on the community page with the code attached, which is exactly the shape
-      // the private-community join rule already understands.
       router.push(`/c/${encodeURIComponent(slug)}?invite=${encodeURIComponent(trimmed)}`)
       router.refresh()
     } catch {
@@ -63,32 +58,36 @@ export function JoinByCode({ initialCode = '' }: { initialCode?: string }) {
   }
 
   return (
-    <section className="hc-card">
-      <h2 className="hc-section-title">加入社区</h2>
-      <form className="hc-form" onSubmit={submit}>
-        <label className="hc-field">
-          邀请码
-          <input
-            className="hc-input"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            placeholder="输入社区邀请码"
-            aria-label="社区邀请码"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={64}
-          />
-        </label>
-        {error ? (
-          <p className="hc-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <button className="hc-button" type="submit" disabled={busy || !code.trim()}>
+    <section className="hc-card hc-join-bar-card">
+      <form className="hc-join-bar" onSubmit={submit}>
+        <span className="hc-join-bar-label">加入社区</span>
+        <input
+          className="hc-input hc-join-bar-input"
+          value={code}
+          onChange={(event) => {
+            setCode(event.target.value)
+            if (error) setError('')
+          }}
+          placeholder="输入社区邀请码直接加入"
+          aria-label="社区邀请码"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={64}
+        />
+        <button
+          className="hc-button hc-new-comm-submit"
+          type="submit"
+          disabled={busy || !ready}
+        >
           {busy ? '查找中…' : '查找并加入'}
         </button>
       </form>
+      {error ? (
+        <p className="hc-error hc-join-bar-error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </section>
   )
 }

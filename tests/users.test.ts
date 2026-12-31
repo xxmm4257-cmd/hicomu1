@@ -211,4 +211,49 @@ describe('users', () => {
     const updated = await updateProfile('bob', { avatarColor: '#112233' })
     expect(updated.displayName).toBe('Same')
   })
+
+  it('normalizes, deduplicates, caps and persists personal tags', async () => {
+    const alice = await createUser({
+      username: 'alice',
+      password: 'password123',
+      displayName: 'Alice',
+      avatarColor: '#3b82f6',
+    })
+    expect(publicUser(alice).tags).toEqual([])
+
+    const updated = await updateProfile('alice', {
+      tags: [
+        ' #独立音乐 ',
+        '＃夜猫子',
+        '独立音乐',
+        'Indie',
+        'indie',
+        '   ',
+        '信息课   摸鱼',
+        '超过十六个字的标签会被截断在这里哦哦哦',
+        't5',
+        't6',
+        't7',
+        't8',
+        't9-dropped',
+      ],
+    })
+    expect(updated.tags).toEqual([
+      '独立音乐',
+      '夜猫子',
+      'Indie',
+      '信息课 摸鱼',
+      '超过十六个字的标签会被截断在这里',
+      't5',
+      't6',
+      't7',
+    ])
+    expect(publicUser(updated).tags).toEqual(updated.tags)
+
+    await expect(updateProfile('alice', { tags: 'not-an-array' })).rejects.toThrow('invalid_tags')
+    await expect(updateProfile('alice', { tags: [123] })).rejects.toThrow('invalid_tags')
+
+    const cleared = await updateProfile('alice', { tags: [] })
+    expect(cleared.tags).toEqual([])
+  })
 })

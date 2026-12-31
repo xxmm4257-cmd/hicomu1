@@ -101,6 +101,31 @@ export async function addFriend(a: string, b: string, originSpaceId?: string): P
 }
 
 /**
+ * Controlled cross-community friend creation invoked ONLY after both sides explicitly
+ * accept a friend reveal inside an anonymous DM thread. Also opens (or locates) their
+ * real DM thread so they can continue in a separate real-identity conversation.
+ */
+export async function createFriendFromReveal(
+  a: string,
+  b: string,
+): Promise<{ threadId: string }> {
+  if (a === b) throw new Error('cannot_dm_self')
+  const [from, to] = [await findUser(a), await findUser(b)]
+  if (!from || !to) throw new Error('user_not_found')
+
+  const pair = pairKey(a, b)
+  if (!(await areFriends(a, b))) {
+    await withLock(p.dmRelations(), async () => {
+      const relations = await loadRelations()
+      if (relations.some((relation) => relation.pair === pair)) return
+      relations.push({ pair, originSpaceId: 'anon-reveal', createdAt: Date.now() })
+      await saveRelations(relations)
+    })
+  }
+  return openDM({ from: a, to: b })
+}
+
+/**
  * Open (create if needed) a DM thread without writing a first message.
  *
  * "New chat" means "I want to talk to this person", not "here is a sentence". Sending a

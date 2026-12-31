@@ -182,10 +182,11 @@ function ChatEntry({
   title?: string
   iconColor?: string
 }) {
+  const href = basePath.startsWith('/c/') ? `/messages${basePath}` : `${basePath}/chat`
   return (
     <Link
       className="hc-pinned"
-      href={`${basePath}/chat`}
+      href={href}
       style={iconColor ? ({ '--hc-module-accent': iconColor } as CSSProperties) : undefined}
     >
       <span
@@ -298,18 +299,23 @@ function EntryLink({
   badgeCount?: number
 }) {
   const iconColor = validIconColor(module.config.iconColor)
+  const route = routeOf(module)
+  const href =
+    module.plugin.id === 'chat' && basePath.startsWith('/c/')
+      ? `/messages${basePath}`
+      : `${basePath}/${route}`
   return (
     <Link
       className="hc-module"
       data-plugin={module.plugin.id}
-      href={`${basePath}/${routeOf(module)}`}
+      href={href}
       style={iconColor ? ({ '--hc-module-accent': iconColor } as CSSProperties) : undefined}
     >
       <span
         className="hc-module-icon"
         data-plugin={module.plugin.id}
         aria-hidden="true"
-        style={iconColor ? { color: iconColor, position: 'relative' } : { position: 'relative' }}
+        style={{ position: 'relative' }}
       >
         <ModuleEntryIcon pluginId={module.plugin.id} />
         {badgeCount && badgeCount > 0 ? (

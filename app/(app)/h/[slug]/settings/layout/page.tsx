@@ -7,10 +7,9 @@ import { listPluginsForSpace, spacePluginMap } from '@/lib/community-plugins'
 import { hasSiteDefaultAiConfig } from '@/lib/ai-plugin-gen'
 import { moduleCatalogFor } from '@/lib/plugin-catalog'
 import { loadPortalStreams, portalSnapshot, resolvePortalModules } from '@/lib/portal'
+import { listStudioInstalledPlugins } from '@/lib/space-installed-plugins'
 import { findUser } from '@/lib/users'
-import { BackLink } from '@/components/BackLink'
 import { PortalLayoutStudio } from '@/components/PortalLayoutStudio'
-import { SpaceAppearance } from '@/components/SpaceAppearance'
 import type { SerializedPluginRuntime } from '@/components/SpacePluginLayers'
 
 /** Owner-only home layout/theme studio with the same rendered canvas and drag ordering. */
@@ -23,9 +22,10 @@ export default async function HomeLayoutPage({ params }: { params: Promise<{ slu
 
   const manifest = await loadCommunityManifest(home.id)
   const owner = await findUser(home.ownerUsername)
-  const [customPluginMap, availablePlugins] = await Promise.all([
+  const [customPluginMap, availablePlugins, installedPlugins] = await Promise.all([
     spacePluginMap(home.id, user.username),
     listPluginsForSpace(home.id, user.username),
+    listStudioInstalledPlugins(home.id, manifest),
   ])
   const portal = portalSnapshot(manifest, 'home')
   const modules = resolvePortalModules(manifest, [], 'home', customPluginMap)
@@ -64,16 +64,13 @@ export default async function HomeLayoutPage({ params }: { params: Promise<{ slu
 
   return (
     <section>
-      <div className="hc-page-head">
-        <BackLink fallback={`${basePath}/settings`} label="设置" />
-      </div>
-      <h1 className="hc-page-title">主页布局与主题</h1>
-      <SpaceAppearance space={home} />
       <PortalLayoutStudio
         apiBase={`/api/homes/${home.id}`}
         kind="home"
         space={home}
         basePath={basePath}
+        backHref={basePath}
+        backLabel="返回我的家"
         owner={owner}
         blogEnabled={blogEnabled}
         initialModules={portal.modules}
@@ -82,6 +79,7 @@ export default async function HomeLayoutPage({ params }: { params: Promise<{ slu
         catalog={catalog}
         installedIds={installedIds}
         enabledIds={enabledIds}
+        installedPlugins={installedPlugins}
         streams={streams}
         initialBackdrop={manifest.portal?.backdrop ?? null}
         initialOverlays={manifest.portal?.overlays ?? []}

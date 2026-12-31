@@ -12,6 +12,7 @@ import { BackLink } from '@/components/BackLink'
 import { MarkQaSeen } from '@/components/MarkQaSeen'
 import { ContentOrderButton } from '@/components/ContentOrderButton'
 import { getSpaceContentOrder } from '@/lib/content-order'
+import { formatFullTime, formatShortTime } from '@/lib/format-time'
 
 /** Anonymous posts have no name for anyone but their author; never fall back to an id. */
 function authorLabel(item: { anonymous: boolean; mine: boolean; authorName: string | null }): string {
@@ -114,47 +115,86 @@ export default async function QaPage({
 
   return (
     <section>
-      <div className="hc-page-head">
+      <div className="hc-page-head hc-qa-index-head">
         <BackLink fallback={`/c/${community.slug}`} label={community.name} />
-        {canSort ? (
-          <ContentOrderButton
-            apiUrl={`/api/communities/${community.id}/content-order`}
-            pluginId="qa"
-            items={questions.map((q) => ({
-              id: q.id,
-              title: q.title ?? '（无标题）',
-              meta: `${authorLabel(q)} · ${q.answerCount} 个回答`,
-            }))}
-            pinnedIds={manualOrder}
+        <h1 className="hc-page-title">问答</h1>
+        <div className="hc-qa-index-actions">
+          {canSort ? (
+            <ContentOrderButton
+              apiUrl={`/api/communities/${community.id}/content-order`}
+              pluginId="qa"
+              items={questions.map((q) => ({
+                id: q.id,
+                title: q.title ?? '（无标题）',
+                meta: `${authorLabel(q)} · ${q.answerCount} 个回答`,
+              }))}
+              pinnedIds={manualOrder}
+            />
+          ) : null}
+          <QaCompose
+            spaceId={community.id}
+            slug={community.slug}
+            supportsPublic={community.visibility === 'public'}
+            variant="button"
           />
-        ) : null}
+        </div>
       </div>
-      <h1 className="hc-page-title">问答</h1>
 
-      <p className="hc-hint">
-        成员可以匿名提问与回答；「我（匿名）」只有你自己看得到。
-      </p>
-      <QaCompose
-        spaceId={community.id}
-        slug={community.slug}
-        supportsPublic={community.visibility === 'public'}
-      />
+      <div className="hc-index-bar">
+        <div className="hc-qa-sort-row" style={{ margin: 0 }}>
+          {SORTS.map((item) => (
+            <Link
+              key={item.key}
+              className={sort === item.key ? 'hc-qa-sort hc-qa-sort-on' : 'hc-qa-sort'}
+              href={hrefFor({ sort: item.key, before: 0 })}
+            >
+              {item.label}
+            </Link>
+          ))}
+          <Link
+            className={sort === 'random' ? 'hc-qa-sort hc-qa-sort-on' : 'hc-qa-sort'}
+            href={hrefFor({ sort: 'random', random: randomSeed + 1, before: 0 })}
+          >
+            换一批
+          </Link>
+          <Link
+            className={followedOnly ? 'hc-qa-sort hc-qa-sort-on' : 'hc-qa-sort'}
+            href={hrefFor({ followed: !followedOnly, before: 0 })}
+          >
+            只看关注
+          </Link>
+        </div>
 
-      <form className="hc-search-row" action={`/c/${community.slug}/qa`} method="get">
-        {followedOnly ? <input type="hidden" name="followed" value="1" /> : null}
-        {category ? <input type="hidden" name="category" value={category} /> : null}
-        {sort !== 'newest' ? <input type="hidden" name="sort" value={sort} /> : null}
-        {sort === 'random' ? <input type="hidden" name="random" value={randomSeed} /> : null}
-        <input
-          className="hc-input"
-          type="search"
-          name="q"
-          defaultValue={query}
-          placeholder="搜索问题…"
-          aria-label="搜索问答"
-        />
-        <button className="hc-button" type="submit">搜索</button>
-      </form>
+        <form className="hc-inline-search" action={`/c/${community.slug}/qa`} method="get">
+          {followedOnly ? <input type="hidden" name="followed" value="1" /> : null}
+          {category ? <input type="hidden" name="category" value={category} /> : null}
+          {sort !== 'newest' ? <input type="hidden" name="sort" value={sort} /> : null}
+          {sort === 'random' ? <input type="hidden" name="random" value={randomSeed} /> : null}
+          <svg
+            className="hc-inline-search-icon"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            className="hc-inline-search-input"
+            type="search"
+            name="q"
+            defaultValue={query}
+            placeholder="搜索问题…"
+            aria-label="搜索问答"
+          />
+        </form>
+      </div>
 
       <div className="hc-chip-row hc-qa-categories">
         <Link className={!category ? 'hc-chip hc-chip-on' : 'hc-chip'} href={hrefFor({ category: '', before: 0 })}>
@@ -169,30 +209,6 @@ export default async function QaPage({
             {item.label}
           </Link>
         ))}
-      </div>
-
-      <div className="hc-qa-sort-row">
-        {SORTS.map((item) => (
-          <Link
-            key={item.key}
-            className={sort === item.key ? 'hc-qa-sort hc-qa-sort-on' : 'hc-qa-sort'}
-            href={hrefFor({ sort: item.key, before: 0 })}
-          >
-            {item.label}
-          </Link>
-        ))}
-        <Link
-          className={sort === 'random' ? 'hc-qa-sort hc-qa-sort-on' : 'hc-qa-sort'}
-          href={hrefFor({ sort: 'random', random: randomSeed + 1, before: 0 })}
-        >
-          换一批
-        </Link>
-        <Link
-          className={followedOnly ? 'hc-qa-sort hc-qa-sort-on' : 'hc-qa-sort'}
-          href={hrefFor({ followed: !followedOnly, before: 0 })}
-        >
-          只看关注
-        </Link>
       </div>
 
       {featured.length > 0 ? (
@@ -250,11 +266,19 @@ export default async function QaPage({
                     />
                   ) : null}
                   <span>{authorLabel(question)}</span>
+                  <span>·</span>
                   <span>{qaCategoryLabel(question.category)}</span>
-                  <time dateTime={new Date(question.createdAt).toISOString()} suppressHydrationWarning>
-                    {new Date(question.createdAt).toLocaleString()}
+                  <span>·</span>
+                  <time
+                    className="hc-tabular"
+                    dateTime={new Date(question.createdAt).toISOString()}
+                    title={formatFullTime(question.createdAt)}
+                    suppressHydrationWarning
+                  >
+                    {formatShortTime(question.createdAt)}
                   </time>
-                  <span>{question.answerCount} 个回答</span>
+                  <span>·</span>
+                  <span className="hc-tabular">{question.answerCount} 个回答</span>
                   {question.visibility === 'public' ? <span className="hc-vis-chip hc-vis-public">公开</span> : null}
                 </span>
               </span>

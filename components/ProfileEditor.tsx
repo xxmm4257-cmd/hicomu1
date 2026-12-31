@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Avatar } from './Avatar'
 import { compressAvatarImage } from '@/lib/image-compress'
+import { normalizeUserTag, USER_TAG_MAX_LEN, USER_TAGS_MAX } from '@/lib/user-tags'
 
 async function errorText(res: Response, fallback: string): Promise<string> {
   try {
@@ -28,11 +29,14 @@ export function ProfileEditor({
     displayName: string
     avatarColor: string
     avatarImage: string | null
+    tags: string[]
   }
 }) {
   const [displayName, setDisplayName] = useState(initial.displayName)
   const [avatarColor, setAvatarColor] = useState(initial.avatarColor)
   const [avatarImage, setAvatarImage] = useState<string | null>(initial.avatarImage)
+  const [tags, setTags] = useState<string[]>(initial.tags)
+  const [tagDraft, setTagDraft] = useState('')
   const [busy, setBusy] = useState<'image' | 'save' | 'remove' | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -90,21 +94,46 @@ export function ProfileEditor({
     }
   }
 
+  function addTagDraft() {
+    const normalized = normalizeUserTag(tagDraft)
+    if (!normalized) return
+    if (tags.length >= USER_TAGS_MAX) {
+      setError(`最多添加 ${USER_TAGS_MAX} 个个人 tag`)
+      return
+    }
+    if (tags.some((item) => item.toLowerCase() === normalized.toLowerCase())) {
+      setError('已经有这个 tag 了')
+      return
+    }
+    setError('')
+    setTags((prev) => [...prev, normalized])
+    setTagDraft('')
+  }
+
   async function save() {
     if (busy || !displayName.trim()) return
     setError('')
     setMessage('')
     setBusy('save')
     try {
+      const pending = normalizeUserTag(tagDraft)
+      const nextTags =
+        pending &&
+        tags.length < USER_TAGS_MAX &&
+        !tags.some((item) => item.toLowerCase() === pending.toLowerCase())
+          ? [...tags, pending]
+          : tags
       const res = await fetch('/api/auth/me', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ displayName, avatarColor }),
+        body: JSON.stringify({ displayName, avatarColor, tags: nextTags }),
       })
       if (!res.ok) {
         setError(await errorText(res, '保存失败，请稍后再试'))
         return
       }
+      setTags(nextTags)
+      setTagDraft('')
       setMessage('资料已保存')
       router.refresh()
     } catch {
@@ -152,7 +181,7 @@ export function ProfileEditor({
           ) : null}
         </div>
       </div>
-      <p className="hc-hint">没有图片时，用颜色和用户名首字。</p>
+      <p className="hc-hint">不传图片的话，就用底色和名字首字。</p>
 
       <label className="hc-field">
         HC号
@@ -181,6 +210,53 @@ export function ProfileEditor({
           <span className="hc-color-value">{avatarColor}</span>
         </span>
       </label>
+      <div className="hc-field">
+        <span>个人 tag（{tags.length}/{USER_TAGS_MAX}）</span>
+        <div className="hc-profile-tags">
+          {tags.map((tag) => (
+            <span key={tag} className="hc-me-tag-chip is-always-removable">
+              <span className="hc-me-tag-hash" aria-hidden="true">#</span>
+              <span className="hc-me-tag-text">{tag}</span>
+              <button
+                type="button"
+                className="hc-me-tag-remove"
+                onClick={() => setTags((prev) => prev.filter((item) => item !== tag))}
+                aria-label={`移除个人 tag ${tag}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+        {tags.length < USER_TAGS_MAX ? (
+          <div className="hc-profile-tag-input-row">
+            <input
+              className="hc-input"
+              value={tagDraft}
+              maxLength={USER_TAG_MAX_LEN}
+              placeholder="输入自定义 tag，回车添加"
+              onChange={(event) => setTagDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  addTagDraft()
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="hc-text-button"
+              disabled={!normalizeUserTag(tagDraft)}
+              onClick={addTagDraft}
+            >
+              添加
+            </button>
+          </div>
+        ) : null}
+        <p className="hc-hint">
+          写几个代表自己的词，最多 {USER_TAGS_MAX} 个。
+        </p>
+      </div>
       <p className="hc-hint">HC号不可修改；用户名全站唯一。</p>
       {error ? (
         <p className="hc-error" role="alert">

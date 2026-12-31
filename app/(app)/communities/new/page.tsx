@@ -24,7 +24,7 @@ export default async function NewCommunityPage({
   const code = (Array.isArray(raw) ? raw[0] : raw)?.slice(0, 64) ?? ''
 
   return (
-    <section>
+    <section className="hc-new-comm-page">
       <div className="hc-page-head">
         <BackLink fallback="/communities" label="社区" />
         <h1 className="hc-page-title">创建或加入社区</h1>

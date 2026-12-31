@@ -3,6 +3,8 @@ import { requireUserFromRequest } from '../../../../lib/session'
 import { listDMMessagesPage, listThreads, markThreadRead, markThreadReadUpTo, recallDMMessage, sendDM } from '../../../../lib/dm'
 import { parseQuote } from '../../../../lib/quote'
 
+export const dynamic = 'force-dynamic'
+
 function dmError(error: unknown): Response {
   const code = (error as Error).message
   if (code === 'empty_message') return apiError(code, '消息为空', 400)

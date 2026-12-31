@@ -25,7 +25,9 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
   const [error, setError] = useState('')
   const router = useRouter()
 
-  async function save(patch: Pick<Prefs, 'theme' | 'explore'>) {
+  async function save(
+    patch: Partial<Pick<Prefs, 'theme' | 'explore' | 'allowRoam' | 'allowAnonLetters'>>,
+  ) {
     const previous = prefs
     const next: Prefs = { ...prefs, ...patch, density: 'comfortable' }
     setPrefs(next)
@@ -40,6 +42,8 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
           theme: next.theme,
           density: 'comfortable',
           explore: next.explore,
+          allowRoam: next.allowRoam ?? true,
+          allowAnonLetters: next.allowAnonLetters ?? true,
         }),
       })
       if (!res.ok) {
@@ -92,7 +96,33 @@ export function AppearanceForm({ initial }: { initial: Prefs }) {
         />
         显示「探索」
       </label>
-      <p className="hc-hint">只影响你自己的界面；关闭后导航里不再显示「探索」。</p>
+      <p className="hc-hint">关掉后，导航栏里就不显示「探索」了。</p>
+
+      <h2 className="hc-section-title" style={{ marginTop: 22 }}>
+        串门与匿名信
+      </h2>
+      <label className="hc-checkbox">
+        <input
+          type="checkbox"
+          checked={prefs.allowRoam !== false}
+          disabled={status === 'saving'}
+          onChange={(event) => save({ allowRoam: event.target.checked })}
+        />
+        允许别人随机串门到我家门口
+      </label>
+      <p className="hc-hint">
+        仅自己可见的家本来就不会被抽到；关掉后，其他状态的家也不会出现在串门里。
+      </p>
+      <label className="hc-checkbox" style={{ marginTop: 10 }}>
+        <input
+          type="checkbox"
+          checked={prefs.allowAnonLetters !== false}
+          disabled={status === 'saving'}
+          onChange={(event) => save({ allowAnonLetters: event.target.checked })}
+        />
+        允许接收匿名信
+      </label>
+      <p className="hc-hint">关掉后，不会再收到新的陌生匿名信。</p>
       {status === 'saved' ? <p className="hc-hint">已保存。</p> : null}
       {error ? (
         <p className="hc-error" role="alert">

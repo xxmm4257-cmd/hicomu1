@@ -30,11 +30,11 @@ export default async function CommunitiesPage({
         <div className="hc-empty" style={{ marginBottom: 20 }}>
           <h1>欢迎来到 HiComu</h1>
           <p>
-            可自由装扮的社区与个人空间：无需邀请码即可在「探索」浏览全站公开内容；登录后可加入或创建自己的社区。
+            这里是能自己动手装扮的社区和小家。不登录也能先逛探索页，登录后可以加入或建自己的社区。
           </p>
           <p className="hc-auth-actions">
             <Link className="hc-button" href="/explore">
-              先逛探索页 →
+              先去探索逛逛 →
             </Link>
             <Link className="hc-text-button" href="/login">
               登录
@@ -71,13 +71,13 @@ export default async function CommunitiesPage({
     <section>
       <div className="hc-empty" style={{ marginBottom: 20 }}>
         <h1>还没有加入社区</h1>
-        <p>你可以创建自己的社区、输入邀请码加入，或先去「探索」逛逛全站公开内容。</p>
+        <p>建一个自己的社区、用邀请码加入，或者先去探索页转转。</p>
         <p className="hc-auth-actions">
           <Link className="hc-button" href="/communities/new">
             创建或加入社区
           </Link>
           <Link className="hc-text-button" href="/explore">
-            逛探索页 →
+            去探索转转 →
           </Link>
         </p>
       </div>

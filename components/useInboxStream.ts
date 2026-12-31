@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { Conversation } from '@/lib/inbox'
+import { emitInboxSnapshot } from '@/lib/inbox-events'
 
 /**
  * Same ordering as the server's `sortConversations` in `lib/inbox.ts`: pinned first,
@@ -45,6 +46,7 @@ export function useInboxStream(initial: Conversation[], initialUnread: number) {
         }
         setConversations(data.conversations)
         setUnread(data.unread)
+        emitInboxSnapshot(data.conversations)
       } catch {
         // A malformed frame is skipped; the next snapshot replaces everything anyway.
       }

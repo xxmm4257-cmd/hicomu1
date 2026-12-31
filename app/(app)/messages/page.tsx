@@ -1,37 +1,32 @@
-import { redirect } from 'next/navigation'
-import { optionalUser } from '@/lib/session'
-import { listContacts } from '@/lib/contacts'
-import { listInbox } from '@/lib/inbox'
-import { InboxList } from '@/components/InboxList'
-import { NewDMButton } from '@/components/NewDMButton'
+import { MessagesEmptyActions } from '@/components/MessagesEmptyActions'
 
 /**
- * 消息 — the unified inbox: community group chats and DMs in one list.
- *
- * The create-a-chat affordance used to be a full form sitting in the middle of this
- * page; it is now a "+" in the header that opens a sheet. The form itself did not
- * change, only how much room it takes when idle.
+ * Desktop right-pane resting view when no conversation is selected at `/messages`.
+ * Hidden on narrow screens where the left inbox pane occupies the full width.
  */
-export default async function MessagesPage() {
-  const user = await optionalUser()
-  if (!user) redirect('/communities')
-  const [conversations, contacts] = await Promise.all([listInbox(user.username), listContacts(user.username)])
-  const candidates = [...contacts.friends, ...contacts.communityMembers].map((contact) => ({
-    username: contact.username,
-    displayName: contact.displayName,
-    avatarColor: contact.avatarColor,
-    avatarImage: contact.avatarImage,
-  }))
-
-  const unread = conversations.reduce((sum, c) => (c.muted ? sum : sum + c.unread), 0)
-
+export default function MessagesPage() {
   return (
-    <section>
-      <div className="hc-page-head">
-        <h1 className="hc-page-title">消息</h1>
-        {candidates.length > 0 ? <NewDMButton contacts={candidates} /> : null}
+    <div className="hc-messages-empty-stage">
+      <div className="hc-messages-empty-card">
+        <span className="hc-messages-empty-icon" aria-hidden="true">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M21 15a2 2 0 0 1-2 2H8l-4 3V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />
+            <path d="M8.5 9.5h7M8.5 13h4.5" />
+          </svg>
+        </span>
+        <h2>挑一个对话聊两句</h2>
+        <p>左边是群聊、私信和匿名信，也可以直接从这里开一封新信。</p>
+        <MessagesEmptyActions />
       </div>
-      <InboxList initial={conversations} initialUnread={unread} />
-    </section>
+    </div>
   )
 }

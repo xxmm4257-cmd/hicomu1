@@ -5,7 +5,14 @@ import { useRouter } from 'next/navigation'
 import { renderMarkdown } from '@/lib/markdown'
 import type { BlogTarget } from '@/lib/blog-republish'
 import { isLocalMedia } from './FeedComposer'
-import { BLOG_BOARDS, BLOG_DEFAULT_CATEGORY, isBlogCategory } from '@/lib/blog-categories'
+import { BackLink } from './BackLink'
+import { useAutoGrow } from './useAutoGrow'
+import {
+  BLOG_BOARDS,
+  BLOG_DEFAULT_CATEGORY,
+  blogCategoryLabel,
+  isBlogCategory,
+} from '@/lib/blog-categories'
 import { compressContentImage } from '@/lib/image-compress'
 
 const MAX_TITLE = 120
@@ -67,10 +74,10 @@ function saveDraft(spaceId: string, draft: Omit<Draft, 'at'> | null): void {
 }
 
 /** Small stroke icons for the toolbar. No icon dependency, same as the rest of the repo. */
-function EdIcon({ kind }: { kind: FormatKey | 'image' | 'preview' | 'edit' }) {
+function EdIcon({ kind }: { kind: FormatKey | 'image' | 'preview' | 'edit' | 'sliders' }) {
   const p = {
-    width: 18,
-    height: 18,
+    width: 16,
+    height: 16,
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
@@ -102,6 +109,14 @@ function EdIcon({ kind }: { kind: FormatKey | 'image' | 'preview' | 'edit' }) {
       return <svg {...p}><path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12 2.6 12z" /><circle cx="12" cy="12" r="2.8" /></svg>
     case 'edit':
       return <svg {...p}><path d="M4 20h4L19 9a2.4 2.4 0 0 0-3.4-3.4L4.6 16.6z" /><path d="M13.8 7.2 16.8 10.2" /></svg>
+    case 'sliders':
+      return (
+        <svg {...p}>
+          <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="10" cy="17" r="2" />
+        </svg>
+      )
   }
 }
 
@@ -148,6 +163,8 @@ export function BlogEditor({
   basePath = `/c/${slug}`,
   targets = [],
   from,
+  backFallback,
+  backLabel,
 }: {
   spaceId: string
   slug: string
@@ -168,6 +185,10 @@ export function BlogEditor({
   targets?: BlogTarget[]
   /** Preserve "entered from the space home" through publish/save. */
   from?: 'home'
+  /** Back link target merged into the unified sticky top bar. */
+  backFallback?: string
+  /** Back link label merged into the unified sticky top bar. */
+  backLabel?: string
 }) {
   const editing = Boolean(postId)
   const [title, setTitle] = useState(initialTitle)
@@ -181,18 +202,45 @@ export function BlogEditor({
     return selected
   })
   const [visibility, setVisibility] = useState<'author' | 'members' | 'public'>(initialVisibility)
-  const [category, setCategory] = useState(isBlogCategory(initialCategory) ? initialCategory : BLOG_DEFAULT_CATEGORY)
+  const [category, setCategory] = useState(
+    isBlogCategory(initialCategory) ? initialCategory : BLOG_DEFAULT_CATEGORY,
+  )
   const [preview, setPreview] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [imgBusy, setImgBusy] = useState(false)
   const [draftLoaded, setDraftLoaded] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const settingsWrapRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
-  // New posts keep a local draft (Yuque-style); editing an existing post always starts
-  // from the server copy, so there is only one source of truth.
+  useAutoGrow(bodyRef, preview ? '' : body)
+
+  // Close the publish settings disclosure on outside click or Escape.
+  useEffect(() => {
+    if (!settingsOpen) return
+    function onPointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !settingsWrapRef.current?.contains(event.target)) {
+        setSettingsOpen(false)
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setSettingsOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [settingsOpen])
+
+  // New posts keep a local draft; editing an existing post always starts from server copy.
   useEffect(() => {
     if (editing) return
     const draft = loadDraft(spaceId)
@@ -202,9 +250,12 @@ export function BlogEditor({
     setVisibility(draft.visibility)
     setCategory(draft.category)
     if (draft.spaceIds) {
-      const allowed = new Set([spaceId, ...draft.spaceIds.filter((id) =>
-        targets.some((target) => target.spaceId === id && (target.spaceId === spaceId || target.restorable)),
-      )])
+      const allowed = new Set([
+        spaceId,
+        ...draft.spaceIds.filter((id) =>
+          targets.some((target) => target.spaceId === id && (target.spaceId === spaceId || target.restorable)),
+        ),
+      ])
       setSelectedSpaceIds(allowed)
     }
     setDraftLoaded(true)
@@ -250,12 +301,14 @@ export function BlogEditor({
     const el = bodyRef.current
     const start = el?.selectionStart ?? body.length
     const lineStart = start === 0 ? 0 : body.lastIndexOf('\n', start - 1) + 1
-    // Toggle off when the line already starts with this marker.
     if (body.slice(lineStart, lineStart + prefix.length) === prefix) {
       setBody(body.slice(0, lineStart) + body.slice(lineStart + prefix.length))
       requestAnimationFrame(() => {
         el?.focus()
-        el?.setSelectionRange(Math.max(start - prefix.length, lineStart), Math.max(start - prefix.length, lineStart))
+        el?.setSelectionRange(
+          Math.max(start - prefix.length, lineStart),
+          Math.max(start - prefix.length, lineStart),
+        )
       })
       return
     }
@@ -394,25 +447,136 @@ export function BlogEditor({
     }
   }
 
+  const visibilityText =
+    visibility === 'author'
+      ? '仅自己可见'
+      : visibility === 'public'
+        ? supportsPublic
+          ? '公开到探索'
+          : '公开'
+        : membersLabel
+  const extraSpaceCount = Math.max(0, selectedSpaceIds.size - 1)
+  const resolvedBack = backFallback ?? (from === 'home' ? basePath : `${basePath}/blog`)
+  const resolvedBackLabel = backLabel ?? (editing ? '文章' : '博客')
+
   return (
     <section className="hc-blog-editor">
-      {error ? (
-        <div className="hc-ed-error" role="alert">
-          {error}
-        </div>
-      ) : null}
-
       <header className="hc-ed-head">
-        <span className="hc-ed-head-title">{editing ? '编辑文章' : '写文章'}</span>
+        <div className="hc-ed-head-left">
+          <BackLink fallback={resolvedBack} label={resolvedBackLabel} />
+          <span className="hc-ed-head-meta hc-tabular">
+            {body.length} 字{!editing && draftLoaded ? ' · 已存草稿' : ''}
+          </span>
+          {!editing && draftLoaded ? (
+            <button type="button" className="hc-ed-clear" onClick={clearDraft}>
+              清空
+            </button>
+          ) : null}
+        </div>
+
         <div className="hc-ed-head-actions">
+          <div className="hc-ed-settings-wrap" ref={settingsWrapRef}>
+            <button
+              type="button"
+              className={settingsOpen ? 'hc-ed-view hc-ed-view-on' : 'hc-ed-view'}
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((v) => !v)}
+            >
+              <EdIcon kind="sliders" />
+              <span>发布设置</span>
+            </button>
+
+            {settingsOpen ? (
+              <div className="hc-ed-popover" role="region" aria-label="发布设置">
+                <div className="hc-ed-pop-field">
+                  <label htmlFor="hc-ed-vis-select">可见范围</label>
+                  <select
+                    id="hc-ed-vis-select"
+                    value={visibility}
+                    onChange={(event) =>
+                      setVisibility(
+                        event.target.value === 'public'
+                          ? 'public'
+                          : event.target.value === 'author'
+                            ? 'author'
+                            : 'members',
+                      )
+                    }
+                  >
+                    <option value="author">仅自己可见</option>
+                    <option value="members">{membersLabel}</option>
+                    {supportsPublic ? <option value="public">公开到探索</option> : null}
+                    {!supportsPublic && visibility === 'public' ? (
+                      <option value="public">公开</option>
+                    ) : null}
+                  </select>
+                </div>
+
+                <div className="hc-ed-pop-field">
+                  <label htmlFor="hc-ed-cat-select">分类话题</label>
+                  <select
+                    id="hc-ed-cat-select"
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value)}
+                  >
+                    {BLOG_BOARDS.map((board) => (
+                      <optgroup key={board.key} label={board.label}>
+                        {board.topics.map((topic) => (
+                          <option key={topic.key} value={topic.key}>
+                            {topic.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+
+                {targets.length > 1 ? (
+                  <div className="hc-ed-pop-targets">
+                    <span className="hc-ed-pop-targets-label">同步发布位置</span>
+                    <div className="hc-ed-pop-targets-list">
+                      {targets.map((target) => {
+                        const isSource = target.spaceId === spaceId
+                        return (
+                          <label key={target.spaceId} className="hc-checkbox hc-ed-pop-check">
+                            <input
+                              type="checkbox"
+                              checked={isSource || selectedSpaceIds.has(target.spaceId)}
+                              disabled={isSource || !target.restorable || busy}
+                              onChange={(event) =>
+                                setSelectedSpaceIds((current) => {
+                                  const next = new Set(current)
+                                  if (event.target.checked) next.add(target.spaceId)
+                                  else next.delete(target.spaceId)
+                                  return next
+                                })
+                              }
+                            />
+                            <span className="hc-ed-pop-check-name">
+                              {target.name}
+                              {isSource ? '（当前）' : ''}
+                              {!isSource && !target.restorable && !target.visible ? '（已隐藏）' : ''}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
           <button
             type="button"
             className={preview ? 'hc-ed-view hc-ed-view-on' : 'hc-ed-view'}
             onClick={() => setPreview((value) => !value)}
             aria-pressed={preview}
           >
-            <EdIcon kind={preview ? 'edit' : 'preview'} /> {preview ? '继续编辑' : '预览'}
+            <EdIcon kind={preview ? 'edit' : 'preview'} />
+            <span>{preview ? '编辑' : '预览'}</span>
           </button>
+
           <button
             type="button"
             className="hc-ed-publish"
@@ -424,195 +588,146 @@ export function BlogEditor({
         </div>
       </header>
 
-      <div className="hc-ed-toolbar" role="toolbar" aria-label="正文格式">
-        {TOOLS.map((group, index) => (
-          <span key={index} className="hc-ed-grp">
-            {group.map((tool) => (
-              <button
-                key={tool.key}
-                type="button"
-                className="hc-ed-tool"
-                title={tool.title}
-                aria-label={tool.label}
-                disabled={preview}
-                onClick={() => applyFormat(tool.key)}
-              >
-                <EdIcon kind={tool.key} />
-              </button>
-            ))}
-            <span className="hc-ed-sep" aria-hidden="true" />
-          </span>
-        ))}
-        <button
-          type="button"
-          className="hc-ed-tool"
-          title="插入图片（上传后写进正文）"
-          aria-label="插入图片"
-          onClick={() => fileRef.current?.click()}
-          disabled={preview || imgBusy}
-        >
-          <EdIcon kind="image" />
-        </button>
-        <input
-          ref={fileRef}
-          className="hc-ed-file"
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          multiple
-          onChange={(event) => void uploadImages(event.target.files)}
-        />
-      </div>
+      {error ? (
+        <div className="hc-ed-error" role="alert">
+          {error}
+        </div>
+      ) : null}
 
       <div className="hc-ed-frame">
-      <div className="hc-ed-canvas">
-        <input
-          className="hc-ed-title"
-          value={title}
-          maxLength={MAX_TITLE}
-          placeholder="请输入标题"
-          aria-label="标题"
-          onChange={(event) => setTitle(event.target.value)}
-        />
-
-        <div className="hc-ed-meta">
-          <label className="hc-ed-field">
-            可见性
-            <select
-              value={visibility}
-              onChange={(event) =>
-                setVisibility(
-                  event.target.value === 'public'
-                    ? 'public'
-                    : event.target.value === 'author'
-                      ? 'author'
-                      : 'members',
-                )
-              }
-            >
-              <option value="author">仅自己可见</option>
-              <option value="members">{membersLabel}</option>
-              {supportsPublic ? <option value="public">公开到探索</option> : null}
-              {!supportsPublic && visibility === 'public' ? <option value="public">公开</option> : null}
-            </select>
-          </label>
-          <label className="hc-ed-field">
-            分类
-            <select value={category} onChange={(event) => setCategory(event.target.value)}>
-              {BLOG_BOARDS.map((board) => (
-                <optgroup key={board.key} label={board.label}>
-                  {board.topics.map((topic) => (
-                    <option key={topic.key} value={topic.key}>
-                      {topic.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <span>支持 Markdown：## 小标题、**加粗**、- 列表、&gt; 引用</span>
-        </div>
-
-        {targets.length > 1 ? (
-          <div className="hc-ed-targets">
-            <span className="hc-ed-targets-label">发布位置</span>
-            {targets.map((target) => {
-              const isSource = target.spaceId === spaceId
-              return (
-                <label key={target.spaceId} className="hc-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={isSource || selectedSpaceIds.has(target.spaceId)}
-                    disabled={isSource || !target.restorable || busy}
-                    onChange={(event) =>
-                      setSelectedSpaceIds((current) => {
-                        const next = new Set(current)
-                        if (event.target.checked) next.add(target.spaceId)
-                        else next.delete(target.spaceId)
-                        return next
-                      })
-                    }
-                  />
-                  {target.name}
-                  {isSource ? '（当前）' : ''}
-                  {!isSource && !target.restorable && !target.visible ? '（已隐藏）' : ''}
-                </label>
-              )
-            })}
-          </div>
-        ) : null}
-
-        {preview ? (
-          <div
-            className="hc-markdown hc-ed-preview"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(body || '（预览区）') }}
-          />
-        ) : (
-          <textarea
-            ref={bodyRef}
-            className="hc-ed-body"
-            value={body}
-            placeholder="直接输入正文，支持 Markdown：## 小标题、**加粗**、- 列表、> 引用…"
-            aria-label="正文"
-            onChange={(event) => setBody(event.target.value)}
-            onPaste={(event) => {
-              const files = event.clipboardData?.files
-              if (!files || files.length === 0) return
-              event.preventDefault()
-              void uploadImages(files)
-            }}
-            onKeyDown={(event) => {
-              if (!(event.metaKey || event.ctrlKey)) return
-              const key = event.key.toLowerCase()
-              if (key === 'b') {
-                event.preventDefault()
-                applyFormat('bold')
-              } else if (key === 'i') {
-                event.preventDefault()
-                applyFormat('italic')
-              } else if (key === 'k') {
-                event.preventDefault()
-                applyFormat('link')
-              }
-            }}
-          />
-        )}
-
-        {editing && initialMedia.length > 0 ? (
-          <div className="hc-post-media">
-            {initialMedia.map((url) => (
-              <img key={url} src={url} alt="" className="hc-post-image" loading="lazy" data-hc-lightbox />
+        <div className="hc-ed-canvas">
+          <div className="hc-ed-toolbar" role="toolbar" aria-label="正文格式">
+            {TOOLS.map((group, index) => (
+              <span key={index} className="hc-ed-grp">
+                {group.map((tool) => (
+                  <button
+                    key={tool.key}
+                    type="button"
+                    className="hc-ed-tool"
+                    title={tool.title}
+                    aria-label={tool.label}
+                    disabled={preview}
+                    onClick={() => applyFormat(tool.key)}
+                  >
+                    <EdIcon kind={tool.key} />
+                  </button>
+                ))}
+                <span className="hc-ed-sep" aria-hidden="true" />
+              </span>
             ))}
-          </div>
-        ) : null}
-
-        <div className="hc-ed-status">
-          <span>{body.length} 字</span>
-          {!editing ? <span>{draftLoaded ? '草稿已自动保存在本机' : '草稿会自动保存在本机'}</span> : null}
-          {!editing && draftLoaded ? (
-            <button type="button" className="hc-ed-clear" onClick={clearDraft}>
-              清除草稿
+            <button
+              type="button"
+              className="hc-ed-tool"
+              title="插入图片（上传后写进正文）"
+              aria-label="插入图片"
+              onClick={() => fileRef.current?.click()}
+              disabled={preview || imgBusy}
+            >
+              <EdIcon kind="image" />
             </button>
+            <input
+              ref={fileRef}
+              className="hc-ed-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              onChange={(event) => void uploadImages(event.target.files)}
+            />
+          </div>
+
+          <input
+            className="hc-ed-title"
+            value={title}
+            maxLength={MAX_TITLE}
+            placeholder="无标题"
+            aria-label="标题"
+            onChange={(event) => setTitle(event.target.value)}
+          />
+
+          <button
+            type="button"
+            className="hc-ed-summary-bar"
+            onClick={() => setSettingsOpen(true)}
+            title="点击修改可见性、分类或同步发布位置"
+          >
+            <span>{visibilityText}</span>
+            <span className="hc-ed-summary-dot" aria-hidden="true">·</span>
+            <span>{blogCategoryLabel(category)}</span>
+            {extraSpaceCount > 0 ? (
+              <>
+                <span className="hc-ed-summary-dot" aria-hidden="true">·</span>
+                <span>同时发往另 {extraSpaceCount} 处空间</span>
+              </>
+            ) : null}
+          </button>
+
+          {preview ? (
+            <div
+              className="hc-markdown hc-ed-preview"
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(body || '（暂无正文）') }}
+            />
+          ) : (
+            <textarea
+              ref={bodyRef}
+              className="hc-ed-body"
+              value={body}
+              placeholder="开始写作… 支持 Markdown（## 小标题、**加粗**、> 引用，也可直接粘贴图片）"
+              aria-label="正文"
+              onChange={(event) => setBody(event.target.value)}
+              onPaste={(event) => {
+                const files = event.clipboardData?.files
+                if (!files || files.length === 0) return
+                event.preventDefault()
+                void uploadImages(files)
+              }}
+              onKeyDown={(event) => {
+                if (!(event.metaKey || event.ctrlKey)) return
+                const key = event.key.toLowerCase()
+                if (key === 'b') {
+                  event.preventDefault()
+                  applyFormat('bold')
+                } else if (key === 'i') {
+                  event.preventDefault()
+                  applyFormat('italic')
+                } else if (key === 'k') {
+                  event.preventDefault()
+                  applyFormat('link')
+                }
+              }}
+            />
+          )}
+
+          {editing && initialMedia.length > 0 ? (
+            <div className="hc-post-media">
+              {initialMedia.map((url) => (
+                <img
+                  key={url}
+                  src={url}
+                  alt=""
+                  className="hc-post-image"
+                  loading="lazy"
+                  data-hc-lightbox
+                />
+              ))}
+            </div>
           ) : null}
         </div>
-      </div>
 
-      <aside className="hc-ed-outline" aria-label="大纲">
-        <div className="hc-ed-outline-title">大纲</div>
-        {outline.length === 0 ? (
-          <p className="hc-ed-outline-empty">用 ## 写小标题，这里会自动生成目录。</p>
-        ) : (
-          outline.map((heading, index) => (
-            <button
-              key={`${heading.offset}-${index}`}
-              type="button"
-              className={`hc-ed-outline-item hc-ed-outline-l${Math.min(heading.level, 3)}`}
-              onClick={() => jumpToHeading(heading.offset)}
-            >
-              {heading.text}
-            </button>
-          ))
-        )}
-      </aside>
+        {outline.length > 0 ? (
+          <aside className="hc-ed-outline" aria-label="大纲">
+            <div className="hc-ed-outline-title">目录</div>
+            {outline.map((heading, index) => (
+              <button
+                key={`${heading.offset}-${index}`}
+                type="button"
+                className={`hc-ed-outline-item hc-ed-outline-l${Math.min(heading.level, 3)}`}
+                onClick={() => jumpToHeading(heading.offset)}
+              >
+                {heading.text}
+              </button>
+            ))}
+          </aside>
+        ) : null}
       </div>
     </section>
   )

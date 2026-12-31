@@ -13,6 +13,8 @@ import {
 import { parseQuote } from '../../../../../lib/quote'
 import type { Space } from '../../../../../lib/types'
 
+export const dynamic = 'force-dynamic'
+
 /** A private community looks non-existent to outsiders; other visibilities read as 403. */
 function memberError(community: Space): Response {
   return community.visibility === 'private'

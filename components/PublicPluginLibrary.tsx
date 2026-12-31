@@ -478,29 +478,31 @@ export function PublicPluginLibrary({
             公共插件库
           </h1>
           <p className="hc-hint" style={{ margin: '4px 0 0' }}>
-            浏览大家创作的小部件、动态背景与彩蛋，预览满意后一键装进你的家或社区，也能复制一份继续改写。
+            看看大家做的小部件、背景和皮肤，预览喜欢就能一键装进你的家或社区，也可以复制一份自己改。
           </p>
         </div>
 
         {signedIn ? (
-          <div className="hc-mode-switch" role="tablist" aria-label="插件库视图">
+          <div className="hc-plib-tabs" role="tablist" aria-label="插件库视图">
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'public'}
-              className={`hc-mode-switch-btn${tab === 'public' ? ' hc-mode-switch-btn-active' : ''}`}
+              className={`hc-plib-tab${tab === 'public' ? ' is-active' : ''}`}
               onClick={() => setTab('public')}
             >
-              公共广场 ({publicList.length})
+              <span>公共广场</span>
+              <span className="hc-plib-tab-count hc-tabular">{publicList.length}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'mine'}
-              className={`hc-mode-switch-btn${tab === 'mine' ? ' hc-mode-switch-btn-active' : ''}`}
+              className={`hc-plib-tab${tab === 'mine' ? ' is-active' : ''}`}
               onClick={() => setTab('mine')}
             >
-              我创作的 ({authored.length})
+              <span>我创作的</span>
+              <span className="hc-plib-tab-count hc-tabular">{authored.length}</span>
             </button>
           </div>
         ) : null}
@@ -570,7 +572,7 @@ export function PublicPluginLibrary({
 
       {tab === 'public' ? (
         <>
-          <div className="hc-card hc-plib-toolbar">
+          <div className="hc-plib-toolbar">
             <div className="hc-plib-toolbar-top">
               <input
                 type="search"
@@ -667,9 +669,15 @@ export function PublicPluginLibrary({
                           <h2 className="hc-plib-card-title">{plugin.name}</h2>
                           <span className="hc-plib-ver">v{plugin.version}</span>
                         </div>
-                        {isInstalled ? (
-                          <span className="hc-plib-status hc-plib-status-live">已安装</span>
-                        ) : null}
+                        <div className="hc-plib-card-corner">
+                          {isInstalled ? (
+                            <span className="hc-plib-status hc-plib-status-live">已安装</span>
+                          ) : (
+                            <span className="hc-plib-usage hc-tabular">
+                              {plugin.installCount} 处在用
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="hc-plib-surfaces-line">
                         {plugin.surfaces.map((s) => SURFACE_LABELS[s] ?? s).join(' · ')}
@@ -680,8 +688,12 @@ export function PublicPluginLibrary({
 
                     <div className="hc-plib-meta">
                       <span>{plugin.authorName}</span>
-                      <span className="hc-plib-meta-dot" aria-hidden="true">·</span>
-                      <span>{plugin.installCount} 个空间在使用</span>
+                      {isInstalled ? (
+                        <>
+                          <span className="hc-plib-meta-dot" aria-hidden="true">·</span>
+                          <span>{plugin.installCount} 处在用</span>
+                        </>
+                      ) : null}
                       {plugin.forkedFromName ? (
                         <>
                           <span className="hc-plib-meta-dot" aria-hidden="true">·</span>
@@ -691,44 +703,20 @@ export function PublicPluginLibrary({
                     </div>
 
                     <div className="hc-plib-actions">
-                      <button
-                        type="button"
-                        className="hc-text-button"
-                        onClick={() => void openPreview(plugin.id, plugin.surfaces)}
-                      >
-                        预览
-                      </button>
+                      <div className="hc-plib-actions-left">
+                        <button
+                          type="button"
+                          className="hc-plib-preview-btn"
+                          onClick={() => void openPreview(plugin.id, plugin.surfaces)}
+                        >
+                          预览
+                        </button>
 
-                      {signedIn && selectedSpace ? (
-                        <>
-                          {isUpdatable ? (
-                            <button
-                              type="button"
-                              className="hc-button hc-button-sm"
-                              disabled={Boolean(busyKey)}
-                              onClick={() => void applyToSelectedSpace(plugin, false)}
-                            >
-                              {isApplying ? '升级中…' : `升级到 v${plugin.version}`}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className={isInstalled ? 'hc-text-button' : 'hc-button hc-button-sm'}
-                              disabled={Boolean(busyKey)}
-                              onClick={() => void applyToSelectedSpace(plugin, true)}
-                            >
-                              {isApplying
-                                ? '应用中…'
-                                : isInstalled
-                                  ? '再次应用'
-                                  : '一键安装'}
-                            </button>
-                          )}
-
+                        {signedIn && selectedSpace ? (
                           <div className="hc-plib-more-wrap">
                             <button
                               type="button"
-                              className="hc-text-button"
+                              className="hc-plib-more-trigger"
                               aria-expanded={menuOpen}
                               aria-haspopup="menu"
                               onClick={() =>
@@ -810,12 +798,40 @@ export function PublicPluginLibrary({
                               </div>
                             ) : null}
                           </div>
-                        </>
-                      ) : !signedIn ? (
-                        <Link className="hc-text-button" href="/login">
-                          登录后安装
-                        </Link>
-                      ) : null}
+                        ) : null}
+                      </div>
+
+                      <div className="hc-plib-actions-right">
+                        {signedIn && selectedSpace ? (
+                          isUpdatable ? (
+                            <button
+                              type="button"
+                              className="hc-plib-install-btn is-accent"
+                              disabled={Boolean(busyKey)}
+                              onClick={() => void applyToSelectedSpace(plugin, false)}
+                            >
+                              {isApplying ? '升级中…' : `升级 v${plugin.version}`}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`hc-plib-install-btn${isInstalled ? ' is-installed' : ''}`}
+                              disabled={Boolean(busyKey)}
+                              onClick={() => void applyToSelectedSpace(plugin, true)}
+                            >
+                              {isApplying
+                                ? '应用中…'
+                                : isInstalled
+                                  ? '再次应用'
+                                  : '一键安装'}
+                            </button>
+                          )
+                        ) : !signedIn ? (
+                          <Link className="hc-plib-preview-btn" href="/login">
+                            登录安装
+                          </Link>
+                        ) : null}
+                      </div>
                     </div>
                   </article>
                 )

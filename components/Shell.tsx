@@ -10,7 +10,7 @@ import CommunityPluginFrame from './CommunityPluginFrame'
 import { SpacePluginLayers, type SerializedPluginRuntime } from './SpacePluginLayers'
 import { GlobalCreatorDialog, type CreatorEditableSpace } from './GlobalCreatorDialog'
 import { activeTab, BottomTabs, NAV_TABS } from './BottomTabs'
-import { CreatorSparkleIcon, SideNav } from './SideNav'
+import { CreatorSparkleIcon, SideNav, type SpaceNavItem } from './SideNav'
 import { Avatar } from './Avatar'
 import { CommunitySwitcher } from './CommunitySwitcher'
 import { MessageBanner } from './MessageBanner'
@@ -22,9 +22,9 @@ import { ScrollRestoration } from './ScrollRestoration'
 import { RefreshOnReturn } from './RefreshOnReturn'
 
 // Fallbacks used outside a themed community (消息 / 我的 / ingress).
-const PERSONAL_BG = { light: '#f7f8fa', dark: '#090d16' }
-const PERSONAL_SURFACE = { light: '#ffffff', dark: '#141b2b' }
-const PERSONAL_TEXT = { light: '#141820', dark: '#eef2f9' }
+const PERSONAL_BG = { light: '#f6f4ef', dark: '#141413' }
+const PERSONAL_SURFACE = { light: '#fffdf9', dark: '#1c1b19' }
+const PERSONAL_TEXT = { light: '#1c1a17', dark: '#eeece6' }
 
 type CssVars = React.CSSProperties & Record<`--hc-${string}`, string>
 
@@ -49,6 +49,7 @@ export function Shell({
   communities,
   roles,
   routes,
+  spaceNavItems = {},
   prefs,
   selectedSpaceId,
   exploreSpace = null,
@@ -67,6 +68,7 @@ export function Shell({
   communities: Space[]
   roles: Record<string, CommunityRole>
   routes: Record<string, string[]>
+  spaceNavItems?: Record<string, SpaceNavItem[]>
   prefs: Prefs
   /** The community chosen in the switcher; DMs wear its colours. */
   selectedSpaceId?: string | null
@@ -155,7 +157,10 @@ export function Shell({
 
   useEffect(() => {
     try {
-      if (localStorage.getItem('hc-side-expanded') === '1') {
+      const storedExpand = localStorage.getItem('hc-side-expanded')
+      if (storedExpand === '1') {
+        setSideExpanded(true)
+      } else if (storedExpand === null && window.innerWidth >= 1024) {
         setSideExpanded(true)
       }
       const storedCommunityId = localStorage.getItem('hicomu_current_community')
@@ -377,9 +382,9 @@ export function Shell({
   }, [])
 
   const effectivePathname = pendingNav?.href ?? pathname
-  const slug = effectivePathname.match(/^\/c\/([^/]+)/)?.[1] ?? null
+  const slug = effectivePathname.match(/^\/(?:c|messages\/c)\/([^/]+)/)?.[1] ?? null
   const current = slug ? communities.find((community) => community.slug === slug) ?? null : null
-  const realSlug = pathname.match(/^\/c\/([^/]+)/)?.[1] ?? null
+  const realSlug = pathname.match(/^\/(?:c|messages\/c)\/([^/]+)/)?.[1] ?? null
   const realCurrent = realSlug ? communities.find((community) => community.slug === realSlug) ?? null : null
   const insideCommunity = Boolean(realSlug) && Boolean(realCurrent)
 
@@ -482,6 +487,8 @@ export function Shell({
           communities={communities}
           roles={roles}
           routes={routes}
+          spaceNavItems={spaceNavItems}
+          homeSpace={homeSpace}
           user={user}
           signedIn={Boolean(user)}
           showExplore={prefs.explore}

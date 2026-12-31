@@ -1,6 +1,7 @@
 import { hashPassword, verifyPassword } from './auth'
 import { p } from './paths'
 import { readJsonCached, withLock, writeJsonAtomic } from './store'
+import { sanitizeUserTags } from './user-tags'
 import type { PublicUser, SiteRole, User } from './types'
 
 type UsersFile = { users: User[] }
@@ -48,6 +49,7 @@ export function publicUser(user: User): PublicUser {
     displayName: user.displayName,
     avatarColor: user.avatarColor,
     avatarImage: user.avatarImage ?? null,
+    tags: Array.isArray(user.tags) ? user.tags : [],
     siteRole: user.siteRole,
   }
 }
@@ -61,7 +63,7 @@ const AVATAR_URL_RE = /^\/api\/avatars\/[a-f0-9-]+\.(png|jpg|webp|gif)$/i
  */
 export async function updateProfile(
   username: string,
-  patch: { displayName?: unknown; avatarColor?: unknown; avatarImage?: unknown },
+  patch: { displayName?: unknown; avatarColor?: unknown; avatarImage?: unknown; tags?: unknown },
 ): Promise<User> {
   return withLock(p.users(), async () => {
     const users = await loadUsers()
@@ -93,6 +95,9 @@ export async function updateProfile(
         throw new Error('invalid_avatar_image')
       }
       user.avatarImage = patch.avatarImage as string | null
+    }
+    if (patch.tags !== undefined) {
+      user.tags = sanitizeUserTags(patch.tags)
     }
 
     await saveUsers(users)

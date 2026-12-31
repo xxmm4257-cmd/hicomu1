@@ -30,10 +30,13 @@ type AppearanceSection = (typeof appearanceSections)[number]['id']
 export function SpaceAppearance({
   space,
   apiBase,
+  inline = false,
 }: {
   space: Space
   /** Overrides the kind-derived API base; the explore settings use `/api/explore`. */
   apiBase?: string
+  /** Compact mode when embedded directly inside the unified studio top bar. */
+  inline?: boolean
 }) {
   const kind = space.kind
   const base =
@@ -410,7 +413,14 @@ export function SpaceAppearance({
   const forms = { info: infoForm, avatar: avatarForm, theme: themeForm, style: styleForm }
 
   return (
-    <div className="hc-settings hc-settings-appearance" ref={appearanceRef}>
+    <div
+      className={
+        inline
+          ? 'hc-settings hc-settings-appearance hc-settings-appearance-inline'
+          : 'hc-settings hc-settings-appearance'
+      }
+      ref={appearanceRef}
+    >
       <button
         id={triggerId}
         ref={triggerRef}

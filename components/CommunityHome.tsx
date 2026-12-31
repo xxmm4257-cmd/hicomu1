@@ -59,12 +59,17 @@ export function CommunityHome({
     <div className={rootClass} data-portal-align={centered ? 'center' : undefined}>
       <div className="hc-home-tools">
         {isAdmin ? (
-          <Link className="hc-admin-link hc-home-admin" href={`${basePath}/settings`}>
-            管理后台 →
-          </Link>
+          <>
+            <Link className="hc-admin-link hc-home-admin" href={`${basePath}/settings/layout`}>
+              布局与装扮
+            </Link>
+            <Link className="hc-admin-link hc-home-admin" href={`${basePath}/settings`}>
+              空间管理
+            </Link>
+          </>
         ) : isBuilder ? (
           <Link className="hc-admin-link hc-home-admin" href={`${basePath}/settings/layout`}>
-            空间工作室 →
+            布局与装扮
           </Link>
         ) : null}
         <CommunityViewSettings

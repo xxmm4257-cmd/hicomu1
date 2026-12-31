@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { SurfaceDialog } from './SurfaceDialog'
 
 type Target = { kind: 'dm' | 'group'; id: string; peer?: string; name?: string }
 
@@ -99,40 +100,40 @@ export function ForwardSheet({
   }
 
   return (
-    <div className="hc-sheet-backdrop" onClick={onClose}>
-      <div className="hc-sheet" role="dialog" aria-modal="true" aria-label="转发到" onClick={(e) => e.stopPropagation()}>
-        <h2 className="hc-section-title">转发到</h2>
-        <p className="hc-hint hc-forward-preview">【转发自 {from}】{text.slice(0, 60)}{text.length > 60 ? '…' : ''}</p>
-        {targets === null ? <p className="hc-hint">加载中…</p> : null}
-        {targets !== null && targets.length === 0 ? (
-          <p className="hc-hint">还没有可以转发的地方。</p>
-        ) : null}
-        <div className="hc-forward-list">
-          {(targets ?? []).map((target) => {
-            const key = `${target.kind}:${target.id}`
-            const on = chosen.has(key)
-            return (
-              <label key={key} className={on ? 'hc-forward-item hc-forward-item-on' : 'hc-forward-item'}>
-                <input type="checkbox" checked={on} onChange={() => toggle(target)} />
-                <span>{target.kind === 'group' ? `# ${target.name ?? ''}` : target.name ?? target.peer ?? ''}</span>
-              </label>
-            )
-          })}
-        </div>
-        {error ? (
-          <p className="hc-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="hc-composer-row">
-          <button type="button" className="hc-text-button" onClick={onClose}>
-            取消
-          </button>
-          <button type="button" className="hc-button" onClick={send} disabled={busy || chosen.size === 0}>
-            {busy ? '转发中…' : `转发（${chosen.size}）`}
-          </button>
-        </div>
+    <SurfaceDialog open onClose={onClose} label="转发到" title="转发到" size="sm">
+      <p className="hc-hint hc-forward-preview">
+        【转发自 {from}】{text.slice(0, 60)}
+        {text.length > 60 ? '…' : ''}
+      </p>
+      {targets === null ? <p className="hc-hint">加载中…</p> : null}
+      {targets !== null && targets.length === 0 ? (
+        <p className="hc-hint">还没有可以转发的地方。</p>
+      ) : null}
+      <div className="hc-forward-list">
+        {(targets ?? []).map((target) => {
+          const key = `${target.kind}:${target.id}`
+          const on = chosen.has(key)
+          return (
+            <label key={key} className={on ? 'hc-forward-item hc-forward-item-on' : 'hc-forward-item'}>
+              <input type="checkbox" checked={on} onChange={() => toggle(target)} />
+              <span>{target.kind === 'group' ? `# ${target.name ?? ''}` : target.name ?? target.peer ?? ''}</span>
+            </label>
+          )
+        })}
       </div>
-    </div>
+      {error ? (
+        <p className="hc-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="hc-composer-row">
+        <button type="button" className="hc-text-button" onClick={onClose}>
+          取消
+        </button>
+        <button type="button" className="hc-button" onClick={send} disabled={busy || chosen.size === 0}>
+          {busy ? '转发中…' : `转发（${chosen.size}）`}
+        </button>
+      </div>
+    </SurfaceDialog>
   )
 }

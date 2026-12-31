@@ -5,13 +5,15 @@ import { getPrefs } from '@/lib/prefs'
 import { ensureExploreSpace } from '@/lib/communities'
 import { loadCommunityManifest, loadSpacePluginRuntimes } from '@/lib/plugins/host'
 import { spacePluginMap } from '@/lib/community-plugins'
-import { resolvePortalModules, type PortalStream } from '@/lib/portal'
+import { portalSnapshot, resolvePortalModules, type PortalStream } from '@/lib/portal'
+import { publishedPortalView } from '@/lib/portal-layout'
 import { filterExploreModulesForViewer } from '@/lib/portal-config'
 import { exploreStreamItems, listPublicExplore } from '@/lib/explore'
 import { applyManualOrder, isOrderablePluginId } from '@/lib/content-order'
 import { listDiscoverableCommunities } from '@/lib/community-discovery'
 import { isSiteAdmin } from '@/lib/users'
 import { PortalModules } from '@/components/PortalModules'
+import { PortalGrid } from '@/components/PortalGrid'
 import type { SerializedPluginRuntime } from '@/components/SpacePluginLayers'
 import type { ExploreKind } from '@/lib/explore'
 
@@ -128,7 +130,10 @@ export default async function ExplorePage() {
     '--hc-radius': `${space.theme.radius}px`,
   } as CSSProperties
 
-  const centered = manifest.portal?.contentAlign === 'center'
+  const portal = portalSnapshot(manifest, 'explore')
+  const published = publishedPortalView(portal, modules)
+  const layouts = published.layout === 'grid' ? portal.layouts : undefined
+  const centered = portal.contentAlign === 'center'
 
   return (
     <section
@@ -143,9 +148,7 @@ export default async function ExplorePage() {
             {space.intro ? <p className="hc-explore-banner-intro">{space.intro}</p> : null}
             {!user ? (
               <p className="hc-explore-banner-hint">
-                {hasHiddenRegisteredModules
-                  ? '当前为免登录浏览模式，部分精选内容仅对注册用户开放，'
-                  : '当前为免登录浏览模式，'}
+                现在是游客浏览，
                 <Link className="hc-link" href="/login">
                   登录
                 </Link>
@@ -153,32 +156,44 @@ export default async function ExplorePage() {
                 <Link className="hc-link" href="/register">
                   注册
                 </Link>
-                {hasHiddenRegisteredModules ? '后即可预览并参与互动。' : '后可加入社区参与互动。'}
+                {hasHiddenRegisteredModules ? '后能看更多内容并一起互动。' : '后就能加入社区一起聊了。'}
               </p>
             ) : null}
           </div>
-          {isSiteAdmin(user) ? (
-            <Link className="hc-button hc-explore-banner-action" href="/explore/settings/layout">
-              编辑
-            </Link>
+          {user ? (
+            <div className="hc-explore-head-actions">
+              <Link className="hc-roam-next-pill" href="/roam">
+                随机串门 →
+              </Link>
+              {isSiteAdmin(user) ? (
+                <Link className="hc-button hc-explore-banner-action" href="/explore/settings/layout">
+                  编辑
+                </Link>
+              ) : null}
+            </div>
           ) : null}
         </header>
       ) : (
         <>
           <div className="hc-page-head">
             <h1 className="hc-page-title">{space.name}</h1>
-            {isSiteAdmin(user) ? (
-              <Link className="hc-button" href="/explore/settings/layout">
-                编辑
-              </Link>
+            {user ? (
+              <div className="hc-explore-head-actions">
+                <Link className="hc-roam-next-pill" href="/roam">
+                  随机串门 →
+                </Link>
+                {isSiteAdmin(user) ? (
+                  <Link className="hc-button" href="/explore/settings/layout">
+                    编辑
+                  </Link>
+                ) : null}
+              </div>
             ) : null}
           </div>
           {space.intro ? <p className="hc-hint">{space.intro}</p> : null}
           {!user ? (
             <p className="hc-hint">
-              {hasHiddenRegisteredModules
-                ? '当前为免登录浏览模式，部分精选内容仅对注册用户开放，'
-                : '当前为免登录浏览模式，'}
+              现在是游客浏览，
               <Link className="hc-link" href="/login">
                 登录
               </Link>
@@ -186,22 +201,37 @@ export default async function ExplorePage() {
               <Link className="hc-link" href="/register">
                 注册
               </Link>
-              {hasHiddenRegisteredModules ? '后即可预览并参与互动。' : '后可加入社区参与互动。'}
+              {hasHiddenRegisteredModules ? '后能看更多内容并一起互动。' : '后就能加入社区一起聊了。'}
             </p>
           ) : null}
         </>
       )}
       <div className="hc-portal-align-body">
-        <PortalModules
-          space={space}
-          modules={modules}
-          streams={streams}
-          basePath="/explore"
-          blogEnabled={false}
-          canWrite={false}
-          pluginRuntimes={pluginRuntimes}
-          discoverableCommunities={discoverableCommunities}
-        />
+        {layouts ? (
+          <PortalGrid
+            space={space}
+            modules={published.modules}
+            layouts={layouts}
+            streams={streams}
+            basePath="/explore"
+            blogEnabled={false}
+            canWrite={false}
+            pluginRuntimes={pluginRuntimes}
+            discoverableCommunities={discoverableCommunities}
+            centered={centered}
+          />
+        ) : (
+          <PortalModules
+            space={space}
+            modules={published.modules}
+            streams={streams}
+            basePath="/explore"
+            blogEnabled={false}
+            canWrite={false}
+            pluginRuntimes={pluginRuntimes}
+            discoverableCommunities={discoverableCommunities}
+          />
+        )}
       </div>
     </section>
   )

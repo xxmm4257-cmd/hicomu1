@@ -112,7 +112,7 @@ export function BlogPoolPicker({
     <>
       <button
         type="button"
-        className="hc-button hc-pool-trigger"
+        className="hc-button hc-button-secondary hc-pool-trigger"
         aria-haspopup="dialog"
         onClick={openPool}
       >

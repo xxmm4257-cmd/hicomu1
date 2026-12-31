@@ -1,6 +1,7 @@
 import { loadSpaces } from './communities'
 import { loadContent } from './content'
 import { blogCover, blogExcerpt } from './blog'
+import { originalOf } from './blog-republish'
 import { isCommunityMediaUrl } from './media-url'
 import { getEnabledPlugins } from './plugins/host'
 import { exploredPrograms, loadPrograms, type MiniProgram } from './programs'
@@ -89,6 +90,13 @@ export async function listPublicExplore(
   )
 
   const items: ExploreItem[] = []
+  // A single blog article can be published to multiple public communities via `originalId`.
+  // Deduplicate by `(author, canonicalId)` so Explore shows each article once while
+  // keeping read-time fallback if one community turns private or hides its copy.
+  const blogCandidates = new Map<
+    string,
+    { item: ExploreItem; isOriginal: boolean; spaceCreatedAt: number }
+  >()
   for (const space of spaces) {
     let plugins
     try {
@@ -126,7 +134,7 @@ export async function listPublicExplore(
         const isQa = plugin.id === 'qa'
         // Only this community's own media route; never a foreign URL.
         const media = item.media.filter((url) => isCommunityMediaUrl(url, space.id))
-        items.push({
+        const exploreItem: ExploreItem = {
           id: item.id,
           spaceId: space.id,
           spaceSlug: space.slug,
@@ -151,7 +159,21 @@ export async function listPublicExplore(
           ...(isQa ? { answerCount: qaAnswerCounts.get(item.id) ?? 0 } : {}),
           ...(isBlog && item.category ? { categoryLabel: blogCategoryLabel(item.category) } : {}),
           ...(isQa && item.category ? { categoryLabel: qaCategoryLabel(item.category) } : {}),
-        })
+        }
+        if (isBlog) {
+          const key = `${item.authorUsername}:${originalOf(item)}`
+          const candidate = {
+            item: exploreItem,
+            isOriginal: !item.originalId,
+            spaceCreatedAt: space.createdAt,
+          }
+          const existing = blogCandidates.get(key)
+          if (!existing || preferBlogCandidate(candidate, existing)) {
+            blogCandidates.set(key, candidate)
+          }
+        } else {
+          items.push(exploreItem)
+        }
       }
     }
 
@@ -199,7 +221,25 @@ export async function listPublicExplore(
     }
   }
 
+  for (const candidate of blogCandidates.values()) {
+    items.push(candidate.item)
+  }
+
   return items.sort((left, right) => right.createdAt - left.createdAt).slice(0, limit)
+}
+
+function preferBlogCandidate(
+  candidate: { item: ExploreItem; isOriginal: boolean; spaceCreatedAt: number },
+  current: { item: ExploreItem; isOriginal: boolean; spaceCreatedAt: number },
+): boolean {
+  if (candidate.isOriginal !== current.isOriginal) return candidate.isOriginal
+  if (candidate.spaceCreatedAt !== current.spaceCreatedAt) {
+    return candidate.spaceCreatedAt < current.spaceCreatedAt
+  }
+  if (candidate.item.spaceSlug !== current.item.spaceSlug) {
+    return candidate.item.spaceSlug < current.item.spaceSlug
+  }
+  return candidate.item.id < current.item.id
 }
 
 /**

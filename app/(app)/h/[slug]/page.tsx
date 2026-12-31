@@ -9,14 +9,16 @@ import { resolvePortalModules } from '@/lib/portal-config'
 import { loadPortalStreams, portalSnapshot } from '@/lib/portal'
 import { publishedPortalView } from '@/lib/portal-layout'
 import { findUser } from '@/lib/users'
+import { buildDoorstepForHome } from '@/lib/roam'
 import { BackLink } from '@/components/BackLink'
+import { DoorstepView } from '@/components/DoorstepView'
 import { PortalModules } from '@/components/PortalModules'
 import { PortalGrid } from '@/components/PortalGrid'
 import type { SerializedPluginRuntime } from '@/components/SpacePluginLayers'
 
 const ACCESS_HINT: Record<string, string> = {
-  friend: '你是主人的朋友，可以看，不能写。',
-  public: '这个家对所有人开放。',
+  friend: '来朋友家坐坐。',
+  public: '欢迎来逛逛。',
 }
 
 /**
@@ -29,12 +31,13 @@ export default async function HomePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ safe?: string | string[] }>
+  searchParams: Promise<{ safe?: string | string[]; from?: string | string[] }>
 }) {
   const user = await requireUser()
   const { slug } = await params
   const resolvedSearch = await searchParams
   const safeMode = resolvedSearch.safe === '1'
+  const fromRoam = resolvedSearch.from === 'roam'
   let home = await getHomeBySlug(slug)
   if (!home) {
     // An avatar points at the owner's HC号. A home that was never visited is created
@@ -46,7 +49,29 @@ export default async function HomePage({
   if (!home || home.hiddenAt) notFound()
 
   const access = await homeAccess(home, user)
-  if (access === 'none') notFound()
+  if (access === 'none') {
+    // Friends-only homes expose a layered "家门口" doorstep nameplate (without loading
+    // any interior content/modules). Self-only homes stay strictly 404.
+    if (home.visibility === 'friends') {
+      const doorstep = await buildDoorstepForHome(home, user)
+      if (doorstep) {
+        return (
+          <section className="hc-roam-page">
+            <div className="hc-page-head hc-roam-head">
+              <BackLink fallback={fromRoam ? '/roam' : '/explore'} label={fromRoam ? '串门' : '返回'} />
+              <h1 className="hc-page-title">家门口</h1>
+            </div>
+            <DoorstepView
+              initialCard={doorstep}
+              mode="standalone"
+              userTags={user.tags ?? []}
+            />
+          </section>
+        )
+      }
+    }
+    notFound()
+  }
 
   const isOwner = access === 'owner'
   const basePath = `/h/${home.slug}`
@@ -92,7 +117,15 @@ export default async function HomePage({
       data-portal-align={centered ? 'center' : undefined}
     >
       <div className="hc-page-head">
-        <BackLink fallback={isOwner ? '/me' : '/communities'} />
+        <BackLink
+          fallback={fromRoam ? '/roam' : isOwner ? '/me' : '/communities'}
+          label={fromRoam ? '回到串门' : undefined}
+        />
+        {fromRoam ? (
+          <Link className="hc-roam-next-pill" href="/roam">
+            继续串门 →
+          </Link>
+        ) : null}
       </div>
 
       {isOwner ? (
@@ -103,10 +136,7 @@ export default async function HomePage({
             </Link>
           ) : null}
           <Link className="hc-text-button" href={`${basePath}/settings/layout`}>
-            装扮与插件
-          </Link>
-          <Link className="hc-text-button" href={`${basePath}/settings`}>
-            家的设置
+            装扮与设置
           </Link>
         </div>
       ) : ACCESS_HINT[access] ? (

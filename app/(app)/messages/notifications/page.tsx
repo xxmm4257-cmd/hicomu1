@@ -10,12 +10,16 @@ export default async function NotificationsPage() {
   const notifications = await listNotifications(user.username)
 
   return (
-    <section>
-      <div className="hc-page-head">
-        <BackLink fallback="/messages" />
+    <section className="hc-notif-pane">
+      <header className="hc-dm-pane-head">
+        <span className="hc-dm-pane-back">
+          <BackLink fallback="/messages" label="消息" />
+        </span>
+        <h1 className="hc-dm-title">通知中心</h1>
+      </header>
+      <div className="hc-notif-pane-body">
+        <NotificationCenter initial={notifications} />
       </div>
-      <h1 className="hc-page-title">通知中心</h1>
-      <NotificationCenter initial={notifications} />
     </section>
   )
 }

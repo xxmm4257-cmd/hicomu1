@@ -14,6 +14,7 @@ export interface BlogNotification {
   recipient: string
   actor: string
   spaceId: string
+  spaceKind?: 'community' | 'home'
   spaceSlug: string
   spaceName: string
   postId: string
@@ -172,9 +173,10 @@ async function ensureBackfilled(username: string): Promise<NotificationFile> {
 }
 
 export function notificationHref(
-  item: Pick<BlogNotification, 'kind' | 'spaceSlug' | 'postId' | 'commentId'>,
+  item: Pick<BlogNotification, 'kind' | 'spaceKind' | 'spaceSlug' | 'postId' | 'commentId'>,
 ): string {
-  const base = `/c/${encodeURIComponent(item.spaceSlug)}/blog/${encodeURIComponent(item.postId)}`
+  const prefix = item.spaceKind === 'home' ? '/h' : '/c'
+  const base = `${prefix}/${encodeURIComponent(item.spaceSlug)}/blog/${encodeURIComponent(item.postId)}`
   if (item.kind === 'blog_comment' && item.commentId) {
     return `${base}#comment-${encodeURIComponent(item.commentId)}`
   }
@@ -213,6 +215,7 @@ export async function addNotification(input: {
   recipient: string
   actor: string
   spaceId: string
+  spaceKind?: 'community' | 'home'
   spaceSlug: string
   spaceName: string
   postId: string
@@ -252,6 +255,7 @@ export async function addNotification(input: {
       recipient: input.recipient,
       actor: input.actor,
       spaceId: input.spaceId,
+      ...(input.spaceKind ? { spaceKind: input.spaceKind } : {}),
       spaceSlug: input.spaceSlug,
       spaceName: input.spaceName,
       postId: input.postId,

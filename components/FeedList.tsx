@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ContentView } from '@/lib/types'
+import { formatFullTime, formatShortTime } from '@/lib/format-time'
 import { isLocalMedia } from './FeedComposer'
 import { Avatar } from './Avatar'
 
@@ -25,9 +26,7 @@ function isAnonymousPost(item: ContentView): boolean {
 }
 
 function publishedAt(ts: number): string {
-  // `toLocaleString` depends on the reader's timezone/locale; the server render can differ
-  // from the first client render. `suppressHydrationWarning` on the <time> covers that.
-  return new Date(ts).toLocaleString()
+  return formatShortTime(ts)
 }
 
 export function FeedList({
@@ -110,7 +109,12 @@ export function FeedList({
                 ) : null}
                 {authorLabel(item)}
               </span>
-              <time className="hc-post-time" dateTime={new Date(item.createdAt).toISOString()} suppressHydrationWarning>
+              <time
+                className="hc-post-time hc-tabular"
+                dateTime={new Date(item.createdAt).toISOString()}
+                title={formatFullTime(item.createdAt)}
+                suppressHydrationWarning
+              >
                 {publishedAt(item.createdAt)}
               </time>
             </header>

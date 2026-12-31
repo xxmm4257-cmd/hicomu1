@@ -28,7 +28,7 @@ export async function PATCH(request: Request) {
     return apiError('unauthorized', '未登录', 401)
   }
 
-  let body: { displayName?: unknown; avatarColor?: unknown }
+  let body: { displayName?: unknown; avatarColor?: unknown; tags?: unknown }
   try {
     const parsed = (await request.json()) as unknown
     if (!parsed || typeof parsed !== 'object') return apiError('invalid_input', '请求格式错误', 400)
@@ -41,6 +41,7 @@ export async function PATCH(request: Request) {
     const updated = await updateProfile(actor.username, {
       displayName: body.displayName,
       avatarColor: body.avatarColor,
+      tags: body.tags,
     })
     return json({ user: publicUser(updated) })
   } catch (error) {
@@ -48,6 +49,7 @@ export async function PATCH(request: Request) {
     if (code === 'invalid_display_name') return apiError(code, '用户名要 1-32 个字', 400)
     if (code === 'display_name_taken') return apiError(code, '用户名已被占用', 409)
     if (code === 'invalid_avatar_color') return apiError(code, '颜色不合规', 400)
+    if (code === 'invalid_tags') return apiError(code, '个人 tag 格式不合规', 400)
     return apiError('internal_error', '保存失败', 500)
   }
 }

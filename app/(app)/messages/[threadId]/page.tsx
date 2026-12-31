@@ -31,20 +31,22 @@ export default async function DMThreadPage({ params }: { params: Promise<{ threa
   const peerName = peerUser?.displayName ?? peer
 
   return (
-    <section>
-      <div className="hc-page-head">
-        <BackLink fallback="/messages" />
-      </div>
-      <h1 className="hc-page-title hc-dm-title">
-        <Avatar
-          name={peerName}
-          color={peerUser?.avatarColor ?? '#64748b'}
-          image={peerUser?.avatarImage ?? null}
-          size={28}
-          href={`/h/${peer}`}
-        />
-        {peerName}
-      </h1>
+    <section className="hc-dm-pane">
+      <header className="hc-dm-pane-head">
+        <span className="hc-dm-pane-back">
+          <BackLink fallback="/messages" label="消息" />
+        </span>
+        <h1 className="hc-dm-title">
+          <Avatar
+            name={peerName}
+            color={peerUser?.avatarColor ?? '#64748b'}
+            image={peerUser?.avatarImage ?? null}
+            size={28}
+            href={`/h/${peer}`}
+          />
+          <span>{peerName}</span>
+        </h1>
+      </header>
       <DMChat
         key={threadId}
         threadId={threadId}

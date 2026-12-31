@@ -1,5 +1,6 @@
 import { listCommunitiesForUser } from './communities'
 import { listThreads } from './dm'
+import { listAnonThreads } from './anon-dm'
 import { lastChatMessage, unreadCount, unreadMentions } from './chat'
 import { getChatPrefs } from './chat-prefs'
 import { formatNotificationPreview, getNotificationSummary } from './notifications'
@@ -56,6 +57,24 @@ export type Conversation =
       muted: boolean
     }
   | {
+      kind: 'anon'
+      id: string
+      anonId: string
+      title: string
+      avatarColor: string
+      avatarImage: string | null
+      /** Non-null only when peer revealed their tags (or after mutual reveal). */
+      peerTags: string[] | null
+      revealed: boolean
+      hasPendingRequest: boolean
+      lastBody: string
+      lastFrom: string
+      lastAt: number
+      unread: number
+      pinned: boolean
+      muted: boolean
+    }
+  | {
       kind: 'notifications'
       id: 'notifications'
       title: string
@@ -73,6 +92,10 @@ export function dmConversationId(threadId: string): string {
   return `dm:${threadId}`
 }
 
+export function anonConversationId(anonId: string): string {
+  return `anon:${anonId}`
+}
+
 export function groupConversationId(spaceId: string): string {
   return `group:${spaceId}`
 }
@@ -86,8 +109,9 @@ export function sortConversations(list: Conversation[]): Conversation[] {
 }
 
 export async function listInbox(username: string): Promise<Conversation[]> {
-  const [threads, communities, prefs, notifSummary, usersList] = await Promise.all([
+  const [threads, anonThreads, communities, prefs, notifSummary, usersList] = await Promise.all([
     listThreads(username),
+    listAnonThreads(username),
     listCommunitiesForUser(username),
     getChatPrefs(username),
     getNotificationSummary(username),
@@ -134,6 +158,28 @@ export async function listInbox(username: string): Promise<Conversation[]> {
       lastFrom: thread.lastFrom ?? '',
       lastAt: thread.lastMessageAt,
       unread,
+      pinned: pinned.has(id),
+      muted: muted.has(id),
+    })
+  }
+
+  for (const anon of anonThreads) {
+    const id = anonConversationId(anon.id)
+    const revealed = Boolean(anon.revealedPeer)
+    out.push({
+      kind: 'anon',
+      id,
+      anonId: anon.id,
+      title: anon.revealedPeer ? anon.revealedPeer.displayName : anon.peerAlias.name,
+      avatarColor: anon.revealedPeer ? anon.revealedPeer.avatarColor : anon.peerAlias.color,
+      avatarImage: anon.revealedPeer ? anon.revealedPeer.avatarImage : null,
+      peerTags: anon.peerTags,
+      revealed,
+      hasPendingRequest: anon.peerRequestedSelfTags || anon.friendRequestState === 'received',
+      lastBody: anon.lastBody,
+      lastFrom: anon.lastFrom === 'me' ? username : anon.peerAlias.name,
+      lastAt: anon.lastMessageAt,
+      unread: anon.unread,
       pinned: pinned.has(id),
       muted: muted.has(id),
     })
