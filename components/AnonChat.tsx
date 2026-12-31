@@ -179,10 +179,12 @@ export function AnonChat({ initial }: { initial: AnonThreadDetail }) {
           />
           <div className="hc-anon-head-titles">
             <h1 className="hc-dm-title hc-anon-title">
-              <span>{revealed ? revealed.displayName : thread.peerAlias.name}</span>
-              <span className="hc-anon-badge">{revealed ? '已揭面' : '匿名信'}</span>
+              <span className="hc-anon-title-name">
+                {revealed ? revealed.displayName : thread.peerAlias.name}
+              </span>
+              {revealed ? <span className="hc-anon-badge">已揭面</span> : null}
             </h1>
-            <span className="hc-anon-self-alias">你的代号：{thread.selfAlias.name}</span>
+            <span className="hc-anon-self-alias">我：{thread.selfAlias.name}</span>
           </div>
         </div>
 
@@ -190,47 +192,30 @@ export function AnonChat({ initial }: { initial: AnonThreadDetail }) {
           {revealed ? (
             <>
               <Link className="hc-anon-pill-btn" href={`/h/${revealed.homeSlug}`}>
-                TA 的家 →
+                TA 的家
               </Link>
               {revealed.dmThreadId ? (
                 <Link
                   className="hc-anon-pill-btn hc-anon-pill-primary"
                   href={`/messages/${revealed.dmThreadId}`}
                 >
-                  去实名私聊 →
+                  实名私聊
                 </Link>
               ) : null}
             </>
+          ) : thread.friendRequestState === 'none' ? (
+            <button
+              type="button"
+              className="hc-anon-pill-btn hc-anon-pill-primary"
+              disabled={actionBusy !== null}
+              onClick={() => void runAction('friend_request', { action: 'friend_request' })}
+            >
+              申请私友
+            </button>
+          ) : thread.friendRequestState === 'sent' ? (
+            <span className="hc-anon-pill-btn is-muted">已申请</span>
           ) : (
-            <>
-              <button
-                type="button"
-                className={`hc-anon-pill-btn${thread.selfTagRevealed ? ' is-on' : ''}`}
-                disabled={actionBusy !== null}
-                onClick={() =>
-                  void runAction('tag_reveal', {
-                    action: 'tag_reveal',
-                    revealed: !thread.selfTagRevealed,
-                  })
-                }
-              >
-                {thread.selfTagRevealed ? '已展示我的 tag' : '展示我的 tag'}
-              </button>
-              {thread.friendRequestState === 'none' ? (
-                <button
-                  type="button"
-                  className="hc-anon-pill-btn hc-anon-pill-primary"
-                  disabled={actionBusy !== null}
-                  onClick={() => void runAction('friend_request', { action: 'friend_request' })}
-                >
-                  申请私友
-                </button>
-              ) : thread.friendRequestState === 'sent' ? (
-                <span className="hc-anon-pill-btn is-muted">已申请私友</span>
-              ) : (
-                <span className="hc-anon-pill-btn is-on">收到私友申请</span>
-              )}
-            </>
+            <span className="hc-anon-pill-btn is-on">收到申请</span>
           )}
           <button
             type="button"
@@ -246,37 +231,54 @@ export function AnonChat({ initial }: { initial: AnonThreadDetail }) {
 
       {/* Fixed-height tag sub-bar — strictly locked height for zero layout shift */}
       <div className="hc-anon-tagbar">
-        <span className="hc-anon-tagbar-label">对方 tag</span>
-        {thread.peerTagRevealed ? (
-          thread.peerTags && thread.peerTags.length > 0 ? (
-            <div className="hc-anon-tagbar-chips">
-              {thread.peerTags.map((tag) => (
-                <span key={tag} className="hc-anon-tag-chip">
-                  <span aria-hidden="true">#</span>
-                  <span>{tag}</span>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <span className="hc-anon-tagbar-muted">还没写 tag</span>
-          )
-        ) : (
-          <div className="hc-anon-tagbar-locked">
-            <span className="hc-anon-tagbar-muted">未公开</span>
-            {thread.selfRequestedPeerTags ? (
-              <span className="hc-anon-mini-pill is-muted">已询问</span>
+        <div className="hc-anon-tagbar-peer">
+          <span className="hc-anon-tagbar-label">对方 tag</span>
+          {thread.peerTagRevealed ? (
+            thread.peerTags && thread.peerTags.length > 0 ? (
+              <div className="hc-anon-tagbar-chips">
+                {thread.peerTags.map((tag) => (
+                  <span key={tag} className="hc-anon-tag-chip">
+                    <span aria-hidden="true">#</span>
+                    <span>{tag}</span>
+                  </span>
+                ))}
+              </div>
             ) : (
-              <button
-                type="button"
-                className="hc-anon-mini-pill"
-                disabled={actionBusy !== null}
-                onClick={() => void runAction('tag_request', { action: 'tag_request' })}
-              >
-                想看对方 tag
-              </button>
-            )}
-          </div>
-        )}
+              <span className="hc-anon-tagbar-muted">还没写</span>
+            )
+          ) : (
+            <div className="hc-anon-tagbar-locked">
+              <span className="hc-anon-tagbar-muted">未公开</span>
+              {thread.selfRequestedPeerTags ? (
+                <span className="hc-anon-mini-pill is-muted">已询问</span>
+              ) : (
+                <button
+                  type="button"
+                  className="hc-anon-mini-pill"
+                  disabled={actionBusy !== null}
+                  onClick={() => void runAction('tag_request', { action: 'tag_request' })}
+                >
+                  想看
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {!revealed ? (
+          <button
+            type="button"
+            className={`hc-anon-mini-pill hc-anon-tagbar-self${thread.selfTagRevealed ? ' is-on' : ''}`}
+            disabled={actionBusy !== null}
+            onClick={() =>
+              void runAction('tag_reveal', {
+                action: 'tag_reveal',
+                revealed: !thread.selfTagRevealed,
+              })
+            }
+          >
+            {thread.selfTagRevealed ? '已展示我的 tag' : '展示我的 tag'}
+          </button>
+        ) : null}
       </div>
 
       {/* Explicit lightweight invitation cards */}
@@ -462,8 +464,8 @@ export function AnonChat({ initial }: { initial: AnonThreadDetail }) {
               }}
               placeholder={
                 revealed
-                  ? `回复 ${revealed.displayName}…（Shift+回车 换行）`
-                  : `以 ${thread.selfAlias.name} 的身份回信…（Shift+回车 换行）`
+                  ? `回复 ${revealed.displayName}…`
+                  : '写点什么…'
               }
             />
             <button
