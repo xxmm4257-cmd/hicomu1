@@ -158,8 +158,12 @@ export function findAiPreset(id: string): AiProviderPreset | undefined {
 
 export function isValidAiBaseUrl(raw: string): boolean {
   try {
+    if (raw.includes('?') || raw.includes('#')) return false
     const parsed = new URL(raw)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+    if (!parsed.hostname) return false
+    if (parsed.search || parsed.hash || parsed.username || parsed.password) return false
+    return true
   } catch {
     return false
   }

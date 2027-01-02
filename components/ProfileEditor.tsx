@@ -39,6 +39,47 @@ export function ProfileEditor({
   const [signature, setSignature] = useState(initial.signature)
   const [tags, setTags] = useState<string[]>(initial.tags)
   const [tagDraft, setTagDraft] = useState('')
+  const [suggestOpen, setSuggestOpen] = useState(false)
+  const [suggestions, setSuggestions] = useState<Array<{ text: string; origin: 'site' | 'preset' }>>([])
+  const [loadingSuggest, setLoadingSuggest] = useState(false)
+
+  async function rollSuggestions(excludeList: string[]) {
+    if (loadingSuggest) return
+    setLoadingSuggest(true)
+    try {
+      const qs = new URLSearchParams({ limit: '6' })
+      if (excludeList.length > 0) qs.set('exclude', excludeList.join(','))
+      const res = await fetch(`/api/tags/pool?${qs.toString()}`, { cache: 'no-store' })
+      if (!res.ok) return
+      const data = (await res.json()) as {
+        tags?: Array<{ text?: unknown; origin?: unknown }>
+      }
+      if (Array.isArray(data.tags)) {
+        setSuggestions(
+          data.tags
+            .filter((t): t is { text: string; origin: 'site' | 'preset' } => typeof t?.text === 'string')
+            .map((t) => ({ text: t.text, origin: t.origin === 'site' ? 'site' : 'preset' })),
+        )
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingSuggest(false)
+    }
+  }
+
+  function pickSuggestion(text: string) {
+    const normalized = normalizeUserTag(text)
+    if (!normalized) return
+    if (tags.length >= USER_TAGS_MAX) {
+      setError(`最多添加 ${USER_TAGS_MAX} 个个人 tag`)
+      return
+    }
+    if (tags.some((item) => item.toLowerCase() === normalized.toLowerCase())) return
+    setError('')
+    setTags((prev) => [...prev, normalized])
+    setSuggestions((prev) => prev.filter((item) => item.text.toLowerCase() !== normalized.toLowerCase()))
+  }
   const [busy, setBusy] = useState<'image' | 'save' | 'remove' | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -242,29 +283,78 @@ export function ProfileEditor({
           ))}
         </div>
         {tags.length < USER_TAGS_MAX ? (
-          <div className="hc-profile-tag-input-row">
-            <input
-              className="hc-input"
-              value={tagDraft}
-              maxLength={USER_TAG_MAX_LEN}
-              placeholder="输入自定义 tag，回车添加"
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  addTagDraft()
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="hc-text-button"
-              disabled={!normalizeUserTag(tagDraft)}
-              onClick={addTagDraft}
-            >
-              添加
-            </button>
-          </div>
+          <>
+            <div className="hc-profile-tag-input-row">
+              <input
+                className="hc-input"
+                value={tagDraft}
+                maxLength={USER_TAG_MAX_LEN}
+                placeholder="输入自定义 tag，回车添加"
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    addTagDraft()
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="hc-text-button"
+                disabled={!normalizeUserTag(tagDraft)}
+                onClick={addTagDraft}
+              >
+                添加
+              </button>
+            </div>
+            <div className="hc-profile-tag-suggest">
+              {!suggestOpen ? (
+                <button
+                  type="button"
+                  className="hc-tag-suggest-toggle"
+                  onClick={() => {
+                    setSuggestOpen(true)
+                    if (suggestions.length === 0) void rollSuggestions(tags)
+                  }}
+                >
+                  摇几个站内参考词 →
+                </button>
+              ) : (
+                <div className="hc-profile-tag-suggest-box">
+                  <div className="hc-tag-suggest-list">
+                    {suggestions.map((item) => (
+                      <button
+                        key={item.text}
+                        type="button"
+                        className="hc-tag-suggest-chip"
+                        onClick={() => pickSuggestion(item.text)}
+                      >
+                        <span aria-hidden="true">+</span>
+                        <span>{item.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="hc-profile-tag-suggest-actions">
+                    <button
+                      type="button"
+                      className="hc-tag-suggest-reroll"
+                      disabled={loadingSuggest}
+                      onClick={() => void rollSuggestions([...tags, ...suggestions.map((s) => s.text)])}
+                    >
+                      {loadingSuggest ? '摇词中…' : '换一批'}
+                    </button>
+                    <button
+                      type="button"
+                      className="hc-tag-suggest-reroll"
+                      onClick={() => setSuggestOpen(false)}
+                    >
+                      收起
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
         ) : null}
         <p className="hc-hint">
           写几个代表自己的词，最多 {USER_TAGS_MAX} 个。

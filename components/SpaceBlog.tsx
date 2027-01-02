@@ -342,7 +342,12 @@ export async function SpaceBlogIndex({
                 categoryLabel={blogCategoryLabel(post.category)}
                 likeCount={likeMap.get(post.id)?.count ?? 0}
                 commentCount={commentMap.get(post.id) ?? 0}
-                coverPreset={blogBoardCover(blogBoardOfTopic(post.category))}
+                coverPreset={blogBoardCover(blogBoardOfTopic(post.category), {
+                  id: post.id,
+                  title: post.title,
+                  body: post.body,
+                  categoryLabel: blogCategoryLabel(post.category),
+                })}
                 item={{
                   id: post.id,
                   pluginId: 'blog',

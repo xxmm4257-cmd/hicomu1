@@ -182,13 +182,27 @@ export function ExploreTitlePage({
             </form>
           ) : (
             <div className="hc-book-quote-display">
-              <blockquote className="hc-book-quote-text">{quote.text}</blockquote>
+              <blockquote
+                className={`hc-book-quote-text${signedIn ? ' is-editable' : ''}`}
+                onClick={
+                  signedIn
+                    ? () => {
+                        setDraft(quote.text)
+                        setError('')
+                        setEditing(true)
+                      }
+                    : undefined
+                }
+                title={signedIn ? '点击改写扉页语录' : undefined}
+              >
+                {quote.text}
+              </blockquote>
               {signedIn ? (
                 <button
                   type="button"
                   className="hc-book-quote-edit-btn"
-                  title="改写今日一句"
-                  aria-label="改写今日一句"
+                  title="改写扉页语录"
+                  aria-label="改写扉页语录"
                   onClick={() => {
                     setDraft(quote.text)
                     setError('')
@@ -196,21 +210,18 @@ export function ExploreTitlePage({
                   }}
                 >
                   <PencilIcon />
+                  <span>改写</span>
                 </button>
               ) : null}
             </div>
           )}
-          <p className="hc-book-quote-meta" suppressHydrationWarning>
-            {error ? (
+          {error ? (
+            <p className="hc-book-quote-meta">
               <span className="hc-book-quote-err" role="alert">
                 {error}
               </span>
-            ) : quote.updatedAt ? (
-              `由 某位翻书人 改于 ${formatHourMinute(quote.updatedAt)}`
-            ) : (
-              '扉页留白 · 悬停可改写今日一句'
-            )}
-          </p>
+            </p>
+          ) : null}
         </div>
 
         {showRoam ? (

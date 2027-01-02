@@ -1,11 +1,12 @@
 import crypto from 'node:crypto'
 import { listHomes, loadSpaces } from './communities'
 import { loadContent } from './content'
+import { areFriends } from './dm'
 import { listPublicExplore } from './explore'
 import { loadAllPrefs } from './prefs'
 import { loadUsers } from './users'
 import { listStarsForFlip } from './stars'
-import type { User } from './types'
+import type { DoorstepCard, User } from './types'
 
 export type ExploreFlipKind = 'home' | 'bottle' | 'blog' | 'qa' | 'star'
 
@@ -22,6 +23,8 @@ export interface ExploreFlipSlice {
   iconColor?: string | null
   href: string
   ctaLabel: string
+  /** Populated for `home` slices so Explore renders the exact same doorstep card as /roam. */
+  doorstep?: DoorstepCard
 }
 
 function stripMarkdown(raw: string, maxChars = 110): string {
@@ -68,20 +71,39 @@ export async function collectExploreFlipPool(viewer: User | null): Promise<Explo
     const owner = userByName.get(home.ownerUsername)
     if (!owner) continue
 
+    const isFriend = viewer ? await areFriends(owner.username, viewer.username) : false
     const isOpen = home.visibility === 'public'
+    const canEnter = isOpen || isFriend
+    const canSendAnon = Boolean(viewer) && allPrefs[owner.username]?.allowAnonLetters !== false
     const intro = home.intro.trim()
+    const tags = Array.isArray(owner.tags) ? owner.tags : []
+    const doorstep: DoorstepCard = {
+      slug: home.slug,
+      homeName: home.name || `${owner.displayName} 的家`,
+      visibility: isOpen ? 'public' : 'friends',
+      canEnter,
+      isFriend,
+      themePrimary: home.theme.primary || owner.avatarColor || '#d99b52',
+      displayName: owner.displayName,
+      avatarColor: owner.avatarColor,
+      avatarImage: owner.avatarImage ?? null,
+      intro,
+      tags,
+      canSendAnon,
+    }
     slices.push({
       key: `home:${home.slug}`,
       kind: 'home',
       kindLabel: '路过一户人家',
-      title: home.name || `${owner.displayName} 的家`,
+      title: doorstep.homeName,
       excerpt: intro || '这户人家安静亮着灯，还没写下门口签名。',
-      meta: `${owner.displayName} · ${isOpen ? '大门敞开' : '可在门口留信'}`,
-      tags: Array.isArray(owner.tags) ? owner.tags.slice(0, 5) : [],
+      meta: `${owner.displayName} · ${canEnter ? '大门敞开' : '可在门口留信'}`,
+      tags: tags.slice(0, 5),
       iconUrl: owner.avatarImage ?? null,
       iconColor: owner.avatarColor ?? home.theme.primary,
       href: `/h/${home.slug}`,
-      ctaLabel: isOpen ? '进去看看 →' : '到家门口 →',
+      ctaLabel: canEnter ? '进去看看 →' : '到家门口 →',
+      doorstep,
     })
   }
 

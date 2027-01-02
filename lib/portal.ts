@@ -460,7 +460,12 @@ export async function loadPortalStreams(input: {
           visibility: post.visibility,
           likeCount: likes.get(post.id)?.count ?? 0,
           commentCount: comments.get(post.id) ?? 0,
-          coverPreset: blogBoardCover(blogBoardOfTopic(post.category)),
+          coverPreset: blogBoardCover(blogBoardOfTopic(post.category), {
+            id: post.id,
+            title: post.title,
+            body: post.body,
+            categoryLabel: blogCategoryLabel(post.category),
+          }),
         }
       })
     } else if (module.plugin.id === 'qa') {

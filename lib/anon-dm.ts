@@ -218,17 +218,20 @@ function validateBody(raw: string): string {
  */
 export async function createAnonThreads(input: {
   from: string
-  mode: 'random' | 'doorstep' | 'friend' | 'pick'
+  mode: 'random' | 'doorstep' | 'friend' | 'pick' | 'temp_channel'
   body: string
   revealMyTags?: boolean
   /** Number of distinct recipients when `mode === 'random'` (1..ANON_BATCH_MAX). */
   count?: number
   /** Optional community id when `mode === 'random'` (must be a community `from` belongs to). */
   communitySpaceId?: string | null
-  /** Target username when `mode === 'doorstep'` or `mode === 'friend'`. */
+  /** Target username when `mode === 'doorstep'`, `'friend'`, or `'temp_channel'`. */
   targetUsername?: string | null
   /** Target usernames when `mode === 'pick'` (friends or shared-community members). */
   targetUsernames?: string[] | null
+  /** Optional explicit aliases (e.g. carried over from the ephemeral temp channel for continuity). */
+  aliasA?: AnonAlias
+  aliasB?: AnonAlias
   now?: number
 }): Promise<AnonThreadDetail[]> {
   const body = validateBody(input.body)
@@ -241,7 +244,7 @@ export async function createAnonThreads(input: {
   let recipientUsernames: string[] = []
   let originSpaceId: string | null = null
 
-  if (input.mode === 'doorstep' || input.mode === 'friend') {
+  if (input.mode === 'doorstep' || input.mode === 'friend' || input.mode === 'temp_channel') {
     const targetName = input.targetUsername?.trim() ?? ''
     if (!targetName) throw new Error('user_not_found')
     if (targetName === input.from) throw new Error('cannot_dm_self')
@@ -326,8 +329,8 @@ export async function createAnonThreads(input: {
         id: threadId,
         a: input.from,
         b: recipientUsername,
-        aliasA: makeAlias(),
-        aliasB: makeAlias(),
+        aliasA: input.aliasA ?? makeAlias(),
+        aliasB: input.aliasB ?? makeAlias(),
         source: input.mode,
         originSpaceId,
         tagRevealA: input.revealMyTags ? 'revealed' : 'hidden',

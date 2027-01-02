@@ -75,6 +75,8 @@ export const p = {
   stayVisitStates: () => path.join(dataDir(), 'stay-visit-states.json'),
   /** Site-wide origami star box ("折星星"). */
   stars: () => path.join(dataDir(), 'stars.json'),
+  /** Site-wide ephemeral temp channel tag pool and last-round ember tags (no chat logs). */
+  tempChannel: () => path.join(dataDir(), 'temp-channel.json'),
   dmThread: (threadId: string) => path.join(dataDir(), 'dm', `${threadId}.jsonl`),
   dmMedia: (threadId: string) => path.join(dataDir(), 'dm-media', threadId),
   /** Global profile avatars (not tied to a Space). */

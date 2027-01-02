@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { Conversation } from '@/lib/inbox'
+import type { TempGlowSummary } from '@/lib/temp-channel-shared'
 import { formatShortTime } from '@/lib/format-time'
 import { Avatar } from './Avatar'
 import { MessageMenu, useLongPress } from './MessageActions'
@@ -30,8 +31,35 @@ export function InboxList({
   const pathname = usePathname() || ''
   const { conversations, toggleLocal } = useInboxStream(initial, initialUnread)
   const [query, setQuery] = useState('')
+  const [glow, setGlow] = useState<TempGlowSummary | null>(null)
   const [menu, setMenu] = useState<{ conversation: Conversation; point: { x: number; y: number } } | null>(null)
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadGlow() {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const res = await fetch('/api/temp-channel/glow', { cache: 'no-store' })
+        if (!res.ok || cancelled) return
+        const data = (await res.json()) as TempGlowSummary
+        if (!cancelled && data && Array.isArray(data.lamps)) setGlow(data)
+      } catch {
+        // Non-fatal
+      }
+    }
+    void loadGlow()
+    const timer = setInterval(() => void loadGlow(), 30_000)
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void loadGlow()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
 
   async function toggle(id: string, field: 'pinned' | 'muted') {
     if (busy) return
@@ -159,7 +187,7 @@ export function InboxList({
 
       <div className="hc-inbox-group">
         <div className="hc-inbox-group-head">
-          <span className="hc-inbox-group-label">匿名信</span>
+          <span className="hc-inbox-group-label">匿名</span>
           {onCompose ? (
             <button
               type="button"
@@ -170,44 +198,91 @@ export function InboxList({
             </button>
           ) : null}
         </div>
-        {anonConversations.length > 0 ? (
-          <div className="hc-inbox-group-list">
-            {anonConversations.map((conversation) => {
-              const href = `/messages/anon/${conversation.anonId}`
-              const active = pathname === href
-              const badge = conversation.muted ? 0 : conversation.unread
-              const tagPrefix =
-                conversation.peerTags && conversation.peerTags.length > 0
-                  ? `#${conversation.peerTags[0]} · `
-                  : ''
-              const reqPrefix = conversation.hasPendingRequest ? '[新申请] ' : ''
-              const preview = `${reqPrefix}${tagPrefix}${conversation.lastBody || '匿名来信'}`
-              return (
-                <div key={conversation.id} className="hc-inbox-row-wrap">
-                  <InboxRow
-                    kind="anon"
-                    href={href}
-                    active={active}
-                    title={conversation.title}
-                    avatarName={conversation.revealed ? conversation.title : '匿'}
-                    avatarColor={conversation.avatarColor}
-                    avatarImage={conversation.avatarImage}
-                    pinned={conversation.pinned}
-                    muted={conversation.muted}
-                    badge={badge}
-                    author=""
-                    preview={preview}
-                    time={relTime(conversation.lastAt)}
-                    onOpenMenu={(point) => setMenu({ conversation, point })}
-                  />
-                </div>
-              )
-            })}
-          </div>
-        ) : !normalizedQuery && onCompose ? (
+        <div className="hc-inbox-group-list">
+          {!normalizedQuery ||
+          `暂时频道 匿名群聊 ${(glow?.emberTags ?? []).join(' ')}`.toLowerCase().includes(normalizedQuery) ? (
+            <div className="hc-inbox-row-wrap">
+              <Link
+                href="/messages/channel"
+                className={
+                  pathname === '/messages/channel'
+                    ? 'hc-inbox-item hc-inbox-item-active'
+                    : 'hc-inbox-item'
+                }
+                aria-current={pathname === '/messages/channel' ? 'page' : undefined}
+              >
+                <span className="hc-inbox-lamp-box" aria-hidden="true">
+                  {(glow?.lamps ?? [{ id: 'd0', hue: 212, brightness: 0.45, durationSec: 4.8, delaySec: 0 }])
+                    .slice(0, 4)
+                    .map((lamp) => (
+                      <span
+                        key={lamp.id}
+                        className="hc-inbox-lamp-dot"
+                        style={
+                          {
+                            '--hc-lamp-hue': String(lamp.hue),
+                            '--hc-lamp-alpha': String(lamp.brightness),
+                            '--hc-lamp-dur': `${lamp.durationSec}s`,
+                            '--hc-lamp-delay': `-${lamp.delaySec}s`,
+                          } as CSSProperties
+                        }
+                      />
+                    ))}
+                </span>
+                <span className="hc-inbox-main">
+                  <span className="hc-inbox-top">
+                    <span className="hc-inbox-title">暂时频道</span>
+                  </span>
+                  <span className="hc-inbox-preview">
+                    {glow && glow.emberTags.length > 0
+                      ? glow.emberTags
+                          .slice(0, 2)
+                          .map((t) => `#${t}`)
+                          .join(' ')
+                      : '匿名群聊'}
+                  </span>
+                </span>
+              </Link>
+            </div>
+          ) : null}
+
+          {anonConversations.map((conversation) => {
+            const href = `/messages/anon/${conversation.anonId}`
+            const active = pathname === href
+            const badge = conversation.muted ? 0 : conversation.unread
+            const tagPrefix =
+              conversation.peerTags && conversation.peerTags.length > 0
+                ? `#${conversation.peerTags[0]} · `
+                : ''
+            const reqPrefix = conversation.hasPendingRequest ? '[新申请] ' : ''
+            const preview = `${reqPrefix}${tagPrefix}${conversation.lastBody || '匿名来信'}`
+            return (
+              <div key={conversation.id} className="hc-inbox-row-wrap">
+                <InboxRow
+                  kind="anon"
+                  href={href}
+                  active={active}
+                  title={conversation.title}
+                  avatarName={conversation.revealed ? conversation.title : '匿'}
+                  avatarColor={conversation.avatarColor}
+                  avatarImage={conversation.avatarImage}
+                  pinned={conversation.pinned}
+                  muted={conversation.muted}
+                  badge={badge}
+                  author=""
+                  preview={preview}
+                  time={relTime(conversation.lastAt)}
+                  onOpenMenu={(point) => setMenu({ conversation, point })}
+                />
+              </div>
+            )
+          })}
+        </div>
+        {anonConversations.length === 0 && !normalizedQuery && onCompose ? (
           <button
             type="button"
             className="hc-inbox-anon-empty"
+            style={{ marginTop: 4 }}
             onClick={() => onCompose('anon')}
           >
             <span>写封匿名信，寄给好友或随机一人</span>

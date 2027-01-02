@@ -466,13 +466,14 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 28px;
-  padding: 0 0 48px;
+  padding: 0 0 32px;
 }
 .hc-ed-canvas {
   flex: 1;
   min-width: 0;
+  min-height: calc(100dvh - 172px);
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -521,6 +522,7 @@
 .hc-ed-outline {
   display: none;
   flex: none;
+  align-self: flex-start;
   position: sticky;
   top: 72px;
   width: 184px;
@@ -602,8 +604,9 @@
 .hc-ed-summary-dot { opacity: .6; }
 
 .hc-ed-body {
+  flex: 1 0 auto;
   width: 100%;
-  min-height: 420px;
+  min-height: max(460px, calc(100dvh - 350px));
   padding: 4px 0 40px;
   border: 0;
   background: transparent;

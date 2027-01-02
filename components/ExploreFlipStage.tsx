@@ -4,15 +4,19 @@ import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import type { DailyQuoteView } from '@/lib/explore-daily-quote'
 import type { ExploreFlipSlice } from '@/lib/explore-flip'
+import type { TempGlowSummary } from '@/lib/temp-channel-shared'
+import { DoorstepView } from '@/components/DoorstepView'
 import { NewYearCountdown } from '@/components/NewYearCountdown'
+import { TempChannelGlowEntry } from '@/components/TempChannelGlowEntry'
 
 const MAX_QUOTE_LEN = 80
 
-function formatHourMinute(ts: number): string {
-  const d = new Date(ts)
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${hh}:${mm}`
+function coverStyleForFont(index: number): 'editorial' | 'handwritten' | 'deco' | 'mono' | 'pixel' {
+  if (index === 8 || index === 9) return 'pixel'
+  if (index === 4) return 'mono'
+  if (index === 2 || index === 7) return 'handwritten'
+  if (index === 3 || index === 5) return 'deco'
+  return 'editorial'
 }
 
 function PencilIcon() {
@@ -53,9 +57,15 @@ const INDEX_LINKS = [
 export function ExploreFlipStage({
   signedIn,
   initialQuote,
+  initialGlow,
+  wordmarkFontIndex = 0,
+  userTags = [],
 }: {
   signedIn: boolean
   initialQuote: DailyQuoteView
+  initialGlow?: TempGlowSummary
+  wordmarkFontIndex?: number
+  userTags?: string[]
 }) {
   const [quote, setQuote] = useState<DailyQuoteView>(initialQuote)
   const [editing, setEditing] = useState(false)
@@ -152,7 +162,27 @@ export function ExploreFlipStage({
 
       {/* Centered single main visual */}
       <div className="hc-flip-center">
-        {slice ? (
+        {slice && slice.kind === 'home' && slice.doorstep ? (
+          <div key={slice.key} className="hc-flip-doorstep-wrap" aria-live="polite">
+            <DoorstepView
+              initialCard={slice.doorstep}
+              mode="roam"
+              userTags={userTags}
+              onNext={() => void flipNext()}
+              nextBusy={flipping}
+              nextLabel={flipping ? '翻页中…' : '再翻一页 →'}
+              onBackCover={() => {
+                setSlice(null)
+                setFlipError('')
+              }}
+            />
+            {flipError ? (
+              <p className="hc-book-quote-err" role="alert">
+                {flipError}
+              </p>
+            ) : null}
+          </div>
+        ) : slice ? (
           <article key={slice.key} className="hc-flip-card" aria-live="polite">
             <div className="hc-flip-card-head">
               <span className="hc-flip-kind">{slice.kindLabel}</span>
@@ -212,9 +242,14 @@ export function ExploreFlipStage({
             </div>
           </article>
         ) : (
-          <div className="hc-book-titlepage-hero">
+          <div
+            className="hc-book-titlepage-hero"
+            data-cover-style={coverStyleForFont(wordmarkFontIndex)}
+          >
             <NewYearCountdown variant="hero" />
-            <h1 className="hc-book-wordmark">Hicomu</h1>
+            <h1 className="hc-book-wordmark" data-wordmark-font={wordmarkFontIndex}>
+              Hicomu
+            </h1>
 
             <div className="hc-book-quote-wrap">
               {editing ? (
@@ -256,13 +291,27 @@ export function ExploreFlipStage({
                 </form>
               ) : (
                 <div className="hc-book-quote-display">
-                  <blockquote className="hc-book-quote-text">{quote.text}</blockquote>
+                  <blockquote
+                    className={`hc-book-quote-text${signedIn ? ' is-editable' : ''}`}
+                    onClick={
+                      signedIn
+                        ? () => {
+                            setDraft(quote.text)
+                            setQuoteError('')
+                            setEditing(true)
+                          }
+                        : undefined
+                    }
+                    title={signedIn ? '点击改写扉页语录' : undefined}
+                  >
+                    {quote.text}
+                  </blockquote>
                   {signedIn ? (
                     <button
                       type="button"
                       className="hc-book-quote-edit-btn"
-                      title="改写今日一句"
-                      aria-label="改写今日一句"
+                      title="改写扉页语录"
+                      aria-label="改写扉页语录"
                       onClick={() => {
                         setDraft(quote.text)
                         setQuoteError('')
@@ -270,21 +319,18 @@ export function ExploreFlipStage({
                       }}
                     >
                       <PencilIcon />
+                      <span>改写</span>
                     </button>
                   ) : null}
                 </div>
               )}
-              <p className="hc-book-quote-meta" suppressHydrationWarning>
-                {quoteError ? (
+              {quoteError ? (
+                <p className="hc-book-quote-meta">
                   <span className="hc-book-quote-err" role="alert">
                     {quoteError}
                   </span>
-                ) : quote.updatedAt ? (
-                  `由 某位翻书人 改于 ${formatHourMinute(quote.updatedAt)}`
-                ) : (
-                  '扉页留白 · 悬停可改写今日一句'
-                )}
-              </p>
+                </p>
+              ) : null}
             </div>
 
             <div className="hc-book-hero-cta-wrap">
@@ -298,6 +344,12 @@ export function ExploreFlipStage({
                 <span aria-hidden="true">→</span>
               </button>
             </div>
+
+            {initialGlow ? (
+              <div className="hc-glow-entry-wrap">
+                <TempChannelGlowEntry initialGlow={initialGlow} signedIn={signedIn} />
+              </div>
+            ) : null}
 
             {flipError ? (
               <p className="hc-book-quote-err" role="alert">

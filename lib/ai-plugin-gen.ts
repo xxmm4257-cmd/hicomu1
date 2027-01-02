@@ -9,6 +9,7 @@ import {
   type PluginSurfaceKind,
 } from './community-plugin-shared'
 import { findAiPreset, isValidAiBaseUrl, type AiProtocol } from './ai-presets'
+import { assertSafeAiBaseUrl, formatAiUpstreamError, safeAiFetch } from './ai-fetch'
 import type { Permission, PluginLibId } from './types'
 
 export interface AiChatMessage {
@@ -291,6 +292,7 @@ export async function generatePluginWithAi(input: {
   let baseUrl = ''
   let model = ''
   let apiKey = ''
+  let allowPrivate = false
 
   if (input.useSiteDefault) {
     const preset = findAiPreset(process.env.HICOMU_AI_PROVIDER?.trim() || 'openai')
@@ -298,6 +300,7 @@ export async function generatePluginWithAi(input: {
     baseUrl = (process.env.HICOMU_AI_BASE_URL?.trim() || preset?.baseUrl || '').replace(/\/+$/, '')
     model = process.env.HICOMU_AI_MODEL?.trim() || preset?.defaultModel || ''
     apiKey = process.env.HICOMU_AI_API_KEY?.trim() || ''
+    allowPrivate = true
     if (!baseUrl || !model) throw new Error('site_ai_not_configured')
   } else {
     const preset = input.providerId ? findAiPreset(input.providerId) : undefined
@@ -309,6 +312,8 @@ export async function generatePluginWithAi(input: {
     if (!model) throw new Error('invalid_model')
     if (preset?.requiresKey && !apiKey) throw new Error('missing_api_key')
   }
+
+  await assertSafeAiBaseUrl(baseUrl, { allowPrivate })
 
   const systemPrompt = buildSystemPrompt({
     spaceName: input.spaceName,
@@ -328,24 +333,29 @@ export async function generatePluginWithAi(input: {
   try {
     let rawText = ''
     if (protocol === 'anthropic') {
-      const res = await fetch(`${baseUrl}/messages`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
+      const res = await safeAiFetch(
+        `${baseUrl}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 8192,
+            system: systemPrompt,
+            messages: chatMessages.map((m) => ({ role: m.role, content: m.content })),
+          }),
+          signal: controller.signal,
         },
-        body: JSON.stringify({
-          model,
-          max_tokens: 8192,
-          system: systemPrompt,
-          messages: chatMessages.map((m) => ({ role: m.role, content: m.content })),
-        }),
-        signal: controller.signal,
-      })
+        { allowPrivate },
+      )
       if (!res.ok) {
         const errBody = await res.text().catch(() => '')
-        throw new Error(`ai_upstream_error:${res.status}:${errBody.slice(0, 200)}`)
+        console.warn(`[ai-plugin-gen] anthropic upstream error (${res.status}):`, errBody.slice(0, 200))
+        throw new Error(`ai_upstream_error:${formatAiUpstreamError(res.status)}`)
       }
       const data = (await res.json()) as { content?: Array<{ type?: string; text?: string }> }
       rawText = (data.content ?? [])
@@ -355,22 +365,27 @@ export async function generatePluginWithAi(input: {
     } else {
       const headers: Record<string, string> = { 'content-type': 'application/json' }
       if (apiKey) headers.authorization = `Bearer ${apiKey}`
-      const res = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model,
-          temperature: 0.4,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            ...chatMessages.map((m) => ({ role: m.role, content: m.content })),
-          ],
-        }),
-        signal: controller.signal,
-      })
+      const res = await safeAiFetch(
+        `${baseUrl}/chat/completions`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model,
+            temperature: 0.4,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              ...chatMessages.map((m) => ({ role: m.role, content: m.content })),
+            ],
+          }),
+          signal: controller.signal,
+        },
+        { allowPrivate },
+      )
       if (!res.ok) {
         const errBody = await res.text().catch(() => '')
-        throw new Error(`ai_upstream_error:${res.status}:${errBody.slice(0, 200)}`)
+        console.warn(`[ai-plugin-gen] openai upstream error (${res.status}):`, errBody.slice(0, 200))
+        throw new Error(`ai_upstream_error:${formatAiUpstreamError(res.status)}`)
       }
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>

@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from './auth'
+import { markUserOnline } from './online-presence'
 import { p } from './paths'
 import { readJsonCached, withLock, writeJsonAtomic } from './store'
 import { sanitizeUserTags } from './user-tags'
@@ -280,6 +281,7 @@ export async function authenticate(identifier: string, password: string): Promis
 }
 
 export async function touchLastSeen(username: string, now = Date.now()): Promise<void> {
+  markUserOnline(username, now)
   await withLock(p.users(), async () => {
     const users = await loadUsers()
     const user = users.find((item) => item.username === username)

@@ -8,6 +8,7 @@ import { isSiteAdmin } from '@/lib/users'
 import { PortalCard } from '@/components/PortalCard'
 import { BackLink } from '@/components/BackLink'
 import { ContentOrderButton } from '@/components/ContentOrderButton'
+import { blogBoardCover } from '@/lib/feed-covers'
 
 export default async function ExploreBlogPage() {
   const user = await optionalUser()
@@ -58,14 +59,24 @@ export default async function ExploreBlogPage() {
         <p className="hc-empty-line">还没有公开博客。</p>
       ) : (
         <div className="hc-portal-grid" style={{ marginTop: 12 }}>
-          {rows.map((item) => (
-            <PortalCard
-              key={`${item.pluginId}-${item.id}`}
-              item={item}
-              community={space}
-              categoryLabel={item.categoryLabel}
-            />
-          ))}
+          {rows.map((item, idx) => {
+            const raw = items[idx]
+            return (
+              <PortalCard
+                key={`${item.pluginId}-${item.id}`}
+                item={item}
+                community={space}
+                categoryLabel={item.categoryLabel}
+                coverPreset={blogBoardCover(undefined, {
+                  id: item.id,
+                  title: item.title,
+                  body: raw?.body,
+                  excerpt: item.excerpt,
+                  categoryLabel: item.categoryLabel,
+                })}
+              />
+            )
+          })}
         </div>
       )}
     </section>

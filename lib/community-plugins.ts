@@ -243,7 +243,7 @@ export function currentSiteApprovedVersion(
   if (effectivePublishTier(record) !== 'site' || record.delistedAt) return null
   let best: CommunityPluginVersion | null = null
   for (const version of record.versions) {
-    if (version.status !== 'approved' || version.siteApproved === false) continue
+    if (version.status !== 'approved' || version.siteApproved !== true) continue
     const at = version.reviewedAt ?? version.submittedAt
     const bestAt = best ? best.reviewedAt ?? best.submittedAt : -1
     if (!best || at >= bestAt) best = version
@@ -273,7 +273,7 @@ export function manifestForVersion(
         (entry) =>
           entry.version === version &&
           entry.status === 'approved' &&
-          (!publicOnly || entry.siteApproved !== false),
+          (!publicOnly || entry.siteApproved === true),
       ) ?? null
   }
   if (!chosen) return null
@@ -641,7 +641,7 @@ export async function submitCommunityPlugin(
       if (!record) throw new Error('unknown_plugin')
       if (record.versions.some((entry) => entry.version === version)) throw new Error('version_exists')
       if (record.versions.some((entry) => entry.status === 'pending')) throw new Error('version_pending')
-      record.publishTier = 'site'
+      // Never elevate publishTier to 'site' on submission; only site admin approval may do so.
       record.versions.push({ version, status: 'pending', submittedAt: Date.now() })
     } else {
       if (record) throw new Error('version_exists')
@@ -791,16 +791,14 @@ export async function saveAuthorPlugin(input: SaveAuthorPluginInput): Promise<{
   await withLock(p.pluginRegistry(), async () => {
     const latest = await loadRegistry()
     const record = latest.plugins[pluginId]
-    const isExistingSite = record ? effectivePublishTier(record) === 'site' : false
     const newVersionEntry: CommunityPluginVersion = {
       version,
       status: 'approved',
+      siteApproved: false,
       submittedAt: now,
       reviewedAt: now,
       reviewedBy: input.actor,
       ...(note ? { note } : {}),
-      // Origin-space instant edits on an already-public plugin must not leak unreviewed code to other spaces.
-      ...(isExistingSite ? { siteApproved: false } : {}),
     }
     if (record) {
       record.manifest = manifestBase
@@ -861,6 +859,7 @@ export async function rollbackAuthorPlugin(input: {
     current.versions.push({
       version: nextVer,
       status: 'approved',
+      siteApproved: false,
       submittedAt: now,
       reviewedAt: now,
       reviewedBy: input.actor,
@@ -1063,6 +1062,7 @@ export async function forkCommunityPlugin(input: {
         {
           version,
           status: 'approved',
+          siteApproved: false,
           submittedAt: now,
           reviewedAt: now,
           reviewedBy: input.actor,
@@ -1100,6 +1100,33 @@ export async function canManagePluginRecord(
     return { ok: true, isSiteAdmin: false }
   }
   return { ok: false, isSiteAdmin: false }
+}
+
+/**
+ * Resolve which version (if any) of a plugin `actor` is authorized to read source code for.
+ * - Authors, origin-space builders (for non-private plugins), and site admins may read the latest version.
+ * - Any other logged-in user may ONLY read a site-approved public version (`currentSiteApprovedVersion`).
+ */
+export async function resolveReadablePluginVersion(
+  record: CommunityPluginRecord,
+  actor: string,
+): Promise<{ ok: boolean; version: CommunityPluginVersion | null; canManage: boolean }> {
+  if (record.delistedAt) {
+    return { ok: false, version: null, canManage: false }
+  }
+  const perm = await canManagePluginRecord(record, actor)
+  if (perm.ok) {
+    return {
+      ok: true,
+      version: latestSubmittedVersion(record) ?? currentApprovedVersion(record),
+      canManage: true,
+    }
+  }
+  const publicVer = currentSiteApprovedVersion(record)
+  if (publicVer) {
+    return { ok: true, version: publicVer, canManage: false }
+  }
+  return { ok: false, version: null, canManage: false }
 }
 
 /**
@@ -1214,7 +1241,6 @@ export async function updatePluginInLibrary(input: {
     if (record.versions.some((v) => v.version === version)) throw new Error('version_exists')
 
     record.manifest = manifestBase
-    const isAlreadySite = effectivePublishTier(record) === 'site'
 
     if (publishPublic && perm.isSiteAdmin) {
       record.publishTier = 'site'
@@ -1246,11 +1272,11 @@ export async function updatePluginInLibrary(input: {
       record.versions.push({
         version,
         status: 'approved',
+        siteApproved: false,
         submittedAt: now,
         reviewedAt: now,
         reviewedBy: input.actor,
         ...(note ? { note } : {}),
-        ...(isAlreadySite ? { siteApproved: false } : {}),
       })
     }
     if (record.versions.length > VERSIONS_MAX) {

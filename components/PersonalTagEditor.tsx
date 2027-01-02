@@ -18,9 +18,36 @@ export function PersonalTagEditor({ initialTags }: { initialTags: string[] }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fade, setFade] = useState<'none' | 'left' | 'right' | 'both'>('none')
+  const [suggestions, setSuggestions] = useState<Array<{ text: string; origin: 'site' | 'preset' }>>([])
+  const [loadingSuggest, setLoadingSuggest] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const rowRef = useRef<HTMLDivElement | null>(null)
   const router = useRouter()
+
+  async function loadSuggestions(excludeList: string[]) {
+    if (loadingSuggest) return
+    setLoadingSuggest(true)
+    try {
+      const qs = new URLSearchParams({ limit: '5' })
+      if (excludeList.length > 0) qs.set('exclude', excludeList.join(','))
+      const res = await fetch(`/api/tags/pool?${qs.toString()}`, { cache: 'no-store' })
+      if (!res.ok) return
+      const data = (await res.json()) as {
+        tags?: Array<{ text?: unknown; origin?: unknown }>
+      }
+      if (Array.isArray(data.tags)) {
+        setSuggestions(
+          data.tags
+            .filter((t): t is { text: string; origin: 'site' | 'preset' } => typeof t?.text === 'string')
+            .map((t) => ({ text: t.text, origin: t.origin === 'site' ? 'site' : 'preset' })),
+        )
+      }
+    } catch {
+      // Non-fatal: users can always type their own tag directly.
+    } finally {
+      setLoadingSuggest(false)
+    }
+  }
 
   function syncFade() {
     const el = rowRef.current
@@ -45,7 +72,11 @@ export function PersonalTagEditor({ initialTags }: { initialTags: string[] }) {
   useEffect(() => {
     if (adding) {
       inputRef.current?.focus()
+      if (suggestions.length === 0) {
+        void loadSuggestions(tags)
+      }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adding])
 
   useEffect(() => {
@@ -110,6 +141,34 @@ export function PersonalTagEditor({ initialTags }: { initialTags: string[] }) {
     }
   }
 
+  async function addSpecificTag(rawTag: string) {
+    if (saving) return
+    const normalized = normalizeUserTag(rawTag)
+    if (!normalized) return
+    if (tags.length >= USER_TAGS_MAX) {
+      setError(`最多添加 ${USER_TAGS_MAX} 个个人 tag`)
+      return
+    }
+    if (tags.some((item) => item.toLowerCase() === normalized.toLowerCase())) {
+      setError('已经有这个 tag 了')
+      return
+    }
+    const prev = tags
+    const next = [...tags, normalized]
+    setTags(next)
+    setSuggestions((cur) => cur.filter((s) => s.text.toLowerCase() !== normalized.toLowerCase()))
+    requestAnimationFrame(() => {
+      if (rowRef.current) {
+        rowRef.current.scrollLeft = rowRef.current.scrollWidth
+        syncFade()
+      }
+    })
+    const ok = await persist(next, prev)
+    if (ok && next.length >= USER_TAGS_MAX) {
+      setAdding(false)
+    }
+  }
+
   async function commitDraft() {
     if (saving) return
     const normalized = normalizeUserTag(draft)
@@ -131,6 +190,7 @@ export function PersonalTagEditor({ initialTags }: { initialTags: string[] }) {
     const next = [...tags, normalized]
     setTags(next)
     setDraft('')
+    setSuggestions((cur) => cur.filter((s) => s.text.toLowerCase() !== normalized.toLowerCase()))
     requestAnimationFrame(() => {
       if (rowRef.current) {
         rowRef.current.scrollLeft = rowRef.current.scrollWidth
@@ -262,6 +322,34 @@ export function PersonalTagEditor({ initialTags }: { initialTags: string[] }) {
           </button>
         ) : null}
       </div>
+
+      {adding && canAddMore ? (
+        <div className="hc-me-tag-suggest-tray" role="region" aria-label="站内参考 tag">
+          <span className="hc-tag-suggest-label">参考</span>
+          <div className="hc-tag-suggest-list">
+            {suggestions.map((item) => (
+              <button
+                key={item.text}
+                type="button"
+                className="hc-tag-suggest-chip"
+                disabled={saving}
+                onClick={() => void addSpecificTag(item.text)}
+              >
+                <span aria-hidden="true">+</span>
+                <span>{item.text}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="hc-tag-suggest-reroll"
+            disabled={loadingSuggest || saving}
+            onClick={() => void loadSuggestions([...tags, ...suggestions.map((s) => s.text)])}
+          >
+            {loadingSuggest ? '…' : '换一批'}
+          </button>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="hc-me-tag-note is-error" role="alert">

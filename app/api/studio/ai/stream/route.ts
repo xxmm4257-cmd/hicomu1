@@ -8,8 +8,8 @@ import {
   effectivePublishTier,
   getCommunityPluginCode,
   getCommunityPluginRecord,
-  latestSubmittedVersion,
   listCommunityPluginRecords,
+  resolveReadablePluginVersion,
 } from '../../../../../lib/community-plugins'
 import { portalSnapshot } from '../../../../../lib/portal'
 import { loadCommunityManifest } from '../../../../../lib/plugins/host'
@@ -20,6 +20,7 @@ import {
   resolveAiConnection,
   streamSpaceAgentModel,
 } from '../../../../../lib/ai-space-agent'
+import { assertSafeAiBaseUrl } from '../../../../../lib/ai-fetch'
 import type { AiChatMessage } from '../../../../../lib/ai-plugin-gen'
 
 export const maxDuration = 300
@@ -82,6 +83,17 @@ export async function POST(request: Request) {
     return apiError(code, '站点未配置默认 AI 模型，请填入你自己的 API Key', 400)
   }
 
+  try {
+    await assertSafeAiBaseUrl(conn.baseUrl, { allowPrivate: conn.allowPrivate })
+  } catch (err) {
+    const code = (err as Error).message
+    if (code === 'blocked_base_url') {
+      return apiError(code, '不允许访问内网或本机地址，请填写公网模型接口地址', 400)
+    }
+    if (code === 'invalid_base_url') return apiError(code, '接口地址格式不对', 400)
+    return apiError('network_error', '无法解析该模型接口地址', 502)
+  }
+
   const messages = Array.isArray(body.messages) ? (body.messages as AiChatMessage[]) : []
   if (messages.length === 0) return apiError('empty_messages', '请输入想对页面做的修改', 400)
 
@@ -96,8 +108,13 @@ export async function POST(request: Request) {
   if (focusedPluginId) {
     const rec = await getCommunityPluginRecord(focusedPluginId)
     if (rec && !rec.delistedAt) {
-      const latest = latestSubmittedVersion(rec)
-      const code = latest ? (await getCommunityPluginCode(rec.id, latest.version)) ?? '' : ''
+      const access = await resolveReadablePluginVersion(rec, user.username)
+      if (!access.ok) {
+        return apiError('forbidden', '没有这个插件的访问权限', 403)
+      }
+      const code = access.version
+        ? (await getCommunityPluginCode(rec.id, access.version.version)) ?? ''
+        : ''
       focusedPlugin = {
         id: rec.id,
         name: rec.manifest.name,
@@ -238,8 +255,14 @@ export async function POST(request: Request) {
           send('error', { message: '生成的布局超出边界或模块重叠，未保存任何改动' })
         } else if (msg === 'ai_invalid_output' || msg === 'ai_empty_actions') {
           send('error', { message: '模型输出未能解析为页面变更，换句话或换个模型再试试' })
+        } else if (msg === 'blocked_base_url') {
+          send('error', { message: '不允许访问内网或本机地址，请填写公网模型接口地址' })
+        } else if (msg === 'ai_redirect_blocked') {
+          send('error', { message: '模型接口不允许重定向，请填写最终的直连接口地址' })
+        } else if (msg === 'network_error') {
+          send('error', { message: '无法连接到该模型接口' })
         } else if (msg.startsWith('ai_upstream_error:')) {
-          send('error', { message: `模型接口返回错误：${msg.slice('ai_upstream_error:'.length)}` })
+          send('error', { message: msg.slice('ai_upstream_error:'.length) })
         } else if (msg === 'patch_not_matched') {
           send('error', {
             message: '未能精确定位到需要修补的代码片段，请再描述具体一点，或让 AI 重新生成该部分',

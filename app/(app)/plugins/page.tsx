@@ -134,7 +134,7 @@ export default async function PublicPluginsPage({
         pendingVersion: pendingVer?.version ?? '',
         lastRejectedNote: !pendingVer && rejectedVer?.note ? rejectedVer.note : '',
         hasUnpublishedLocal: Boolean(
-          pubVer && localVer && localVer.version !== pubVer.version && localVer.siteApproved === false,
+          pubVer && localVer && localVer.version !== pubVer.version && localVer.siteApproved !== true,
         ),
         delisted: Boolean(record.delistedAt),
         installCount: installCounts.get(record.id) ?? 0,

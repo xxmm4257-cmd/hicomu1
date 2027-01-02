@@ -1,8 +1,14 @@
+import crypto from 'node:crypto'
 import Link from 'next/link'
 import { optionalUser } from '@/lib/session'
 import { getPrefs } from '@/lib/prefs'
 import { getDailyQuote } from '@/lib/explore-daily-quote'
+import { getTempChannelGlow } from '@/lib/temp-channel'
 import { ExploreFlipStage } from '@/components/ExploreFlipStage'
+
+export const dynamic = 'force-dynamic'
+
+const WORDMARK_FONT_COUNT = 10
 
 /**
  * 探索 — "随机联结主舞台 + 底部轻索引"（雾蓝白纸 + 深海蓝）:
@@ -32,7 +38,8 @@ export default async function ExplorePage() {
     )
   }
 
-  const dailyQuote = await getDailyQuote()
+  const [dailyQuote, initialGlow] = await Promise.all([getDailyQuote(), getTempChannelGlow()])
+  const wordmarkFontIndex = crypto.randomInt(WORDMARK_FONT_COUNT)
 
   return (
     <div className="hc-book-explore">
@@ -41,6 +48,9 @@ export default async function ExplorePage() {
           <ExploreFlipStage
             signedIn={Boolean(user)}
             initialQuote={dailyQuote}
+            initialGlow={initialGlow}
+            wordmarkFontIndex={wordmarkFontIndex}
+            userTags={Array.isArray(user?.tags) ? user.tags : []}
           />
         </article>
       </div>

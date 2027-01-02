@@ -98,6 +98,8 @@ const MIN_COMPANION_SECONDS = 60 // 1 minute
 const REVISIT_GAP_MS = 24 * 60 * 60 * 1000
 const RELEASE_MIN_MS = 6 * 60 * 60 * 1000
 const RELEASE_MAX_MS = 12 * 60 * 60 * 1000
+const STAR_ECHO_COOLDOWN_MS = 3 * 24 * 60 * 60 * 1000 // at most 1 star echo per 3 days per recipient
+const STAR_ECHO_SAME_STAR_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000 // same star at most once per 7 days
 const USERNAME_RE = /^[a-zA-Z0-9._-]+$/
 
 function assertUsername(username: string): string {
@@ -295,26 +297,29 @@ export async function recordStayHeartbeat(input: {
     )
 
     const deepTargetCapKey = `${today}:deep_stay:${input.targetType}:${input.targetId}`
+    const revisitTargetCapKey = `${today}:revisit:${input.targetType}:${input.targetId}`
     const lateTargetCapKey = `${today}:late_night:${input.targetType}:${input.targetId}`
 
     if (!alreadyEmittedThisSession) {
-      // Priority 1: deep_stay (>= 240s, target <= 2/day, visitor <= 1/day)
+      // Priority 1: deep_stay (>= 120s, target <= 1/day, visitor <= 1/day)
       if (
         sessionSeconds >= deepThreshold &&
         prev?.last_deep_stay_on !== today &&
-        (dailyTargetCounts[deepTargetCapKey] ?? 0) < 2
+        (dailyTargetCounts[deepTargetCapKey] ?? 0) < 1
       ) {
         emittedKind = 'deep_stay'
         dailyTargetCounts[deepTargetCapKey] = (dailyTargetCounts[deepTargetCapKey] ?? 0) + 1
       }
-      // Priority 2: revisit (>= 24h since last_valid_visit_at && sessionSeconds >= 30s, visitor+target <= 1/day)
+      // Priority 2: revisit (>= 24h since last_valid_visit_at && sessionSeconds >= 30s, target <= 1/day)
       else if (
         prev &&
         now - prev.last_valid_visit_at >= REVISIT_GAP_MS &&
         sessionSeconds >= revisitThreshold &&
-        prev.last_revisit_on !== today
+        prev.last_revisit_on !== today &&
+        (dailyTargetCounts[revisitTargetCapKey] ?? 0) < 1
       ) {
         emittedKind = 'revisit'
+        dailyTargetCounts[revisitTargetCapKey] = (dailyTargetCounts[revisitTargetCapKey] ?? 0) + 1
       }
       // Priority 3: late_night (23:00..05:00 && sessionSeconds >= 45s, target <= 1/day)
       else if (
@@ -418,6 +423,10 @@ export async function addNoteEchoEvent(input: {
 /**
  * Schedules a delayed `star_echo` event (6-12h delay, or instant in debug mode)
  * when someone shakes out and reads a user-folded star. Strictly strips picker identity.
+ * Throttled so star echoes stay quiet and never stack repeatedly:
+ * - Skip if an unread `star_echo` already exists for the recipient.
+ * - At most 1 `star_echo` per 3 days per recipient.
+ * - At most 1 `star_echo` per 7 days for the same star.
  */
 export async function addStarEchoEvent(input: {
   recipientUserId: string
@@ -425,22 +434,50 @@ export async function addStarEchoEvent(input: {
   now?: number
 }): Promise<EchoEventRecord | null> {
   if (!input.recipientUserId || !input.starId) return null
+  const username = assertUsername(input.recipientUserId)
   const now = input.now ?? Date.now()
-  const record: EchoEventRecord = {
-    id: id(),
-    recipient_user_id: input.recipientUserId,
-    kind: 'star_echo',
-    target_type: 'home',
-    target_id: input.starId,
-    target_title: '折星星',
-    is_anonymous: true,
-    actor_user_id: null,
-    release_at: now + randomReleaseDelayMs(),
-    read_at: null,
-    created_at: now,
-  }
-  await appendEchoEvent(record)
-  return record
+  const file = p.userEchoEvents(username)
+
+  let created: EchoEventRecord | null = null
+  await withLock(file, async () => {
+    const store = await readJson<EchoEventsFile>(file, { version: 1, items: [] })
+    const items = Array.isArray(store.items) ? [...store.items] : []
+
+    const suppressed = items.some((item) => {
+      if (item.kind !== 'star_echo') return false
+      if (item.read_at === null) return true
+      const age = now - item.created_at
+      if (age >= 0 && age < STAR_ECHO_COOLDOWN_MS) return true
+      if (item.target_id === input.starId && age >= 0 && age < STAR_ECHO_SAME_STAR_COOLDOWN_MS) {
+        return true
+      }
+      return false
+    })
+    if (suppressed) return
+
+    const record: EchoEventRecord = {
+      id: id(),
+      recipient_user_id: username,
+      kind: 'star_echo',
+      target_type: 'home',
+      target_id: input.starId,
+      target_title: '折星星',
+      is_anonymous: true,
+      actor_user_id: null,
+      release_at: now + randomReleaseDelayMs(),
+      read_at: null,
+      created_at: now,
+    }
+    items.unshift(record)
+    items.sort((a, b) => b.release_at - a.release_at)
+    await writeJsonAtomic(file, {
+      version: 1,
+      items: items.slice(0, MAX_ECHO_EVENTS),
+    } satisfies EchoEventsFile)
+    created = record
+  })
+
+  return created
 }
 
 /** Sums aggregate companion seconds across all targets owned by `ownerUserId`. */
@@ -552,13 +589,27 @@ export async function listEchoFeed(
   }
 
   out.sort((a, b) => b.sortAt - a.sortAt)
-  const unreadCount = out.reduce((sum, item) => (item.readAt === null ? sum + 1 : sum), 0)
+
+  // Collapse identical quiet echo notifications (e.g. historical repeated star_echo or stay echoes
+  // with the same message and fuzzy time bucket) so the feed stays calm and never repeats lines.
+  const deduped: EchoEventView[] = []
+  const seenQuietKeys = new Set<string>()
+  for (const item of out) {
+    if (item.kind === 'star_echo' || isStayKind(item.kind)) {
+      const quietKey = `${item.kind}|${item.message ?? ''}|${item.fuzzyTime}`
+      if (seenQuietKeys.has(quietKey)) continue
+      seenQuietKeys.add(quietKey)
+    }
+    deduped.push(item)
+  }
+
+  const unreadCount = deduped.reduce((sum, item) => (item.readAt === null ? sum + 1 : sum), 0)
   const durationPhrase = formatFuzzyStayDuration(totalSeconds)
   const companionText = durationPhrase
     ? `这段时间，你的文字和角落一共陪人待了${durationPhrase}。`
     : null
 
-  return { events: out, unreadCount, companionText }
+  return { events: deduped, unreadCount, companionText }
 }
 
 /** Marks both released echo events and legacy notifications as read. */

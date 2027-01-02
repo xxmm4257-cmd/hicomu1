@@ -71,11 +71,18 @@ export async function POST(request: Request) {
     }
     if (code === 'missing_api_key') return apiError(code, '请先填写 API Key', 400)
     if (code === 'invalid_base_url') return apiError(code, '接口地址格式不对', 400)
+    if (code === 'blocked_base_url') {
+      return apiError(code, '不允许访问内网或本机地址，请填写公网模型接口地址', 400)
+    }
+    if (code === 'ai_redirect_blocked') {
+      return apiError(code, '模型接口不允许重定向，请填写最终的直连接口地址', 502)
+    }
+    if (code === 'network_error') return apiError(code, '无法连接到该模型接口', 502)
     if (code === 'invalid_model') return apiError(code, '请选择或输入模型名', 400)
     if (code === 'empty_messages') return apiError(code, '请输入你的需求描述', 400)
     if (code === 'ai_invalid_output') return apiError(code, 'AI 返回的内容无法解析为插件代码，请换句话再试一次', 502)
     if (code.startsWith('ai_upstream_error:')) {
-      return apiError('ai_upstream_error', `模型接口报错：${code.slice('ai_upstream_error:'.length)}`, 502)
+      return apiError('ai_upstream_error', code.slice('ai_upstream_error:'.length), 502)
     }
     return apiError('internal_error', 'AI 生成失败，请稍后重试', 500)
   }

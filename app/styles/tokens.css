@@ -183,6 +183,11 @@ body:has(.hc-app[data-space-tone="light"]) { background: #F4F7FA; }
 /* ---- Space-level "入乡随俗" Tone Harmonization ---- */
 .hc-app[data-space-tone="light"] {
   color-scheme: light;
+  --bg-canvas: #f6f4ef;
+  --bg-surface: #ffffff;
+  --text-primary: #1c1a17;
+  --text-secondary: rgba(28, 26, 23, .72);
+  --border-subtle: rgba(28, 24, 18, .1);
   --hc-bg: #f6f4ef !important;
   --hc-text: #1c1a17 !important;
   --hc-surface-elevated: #ffffff;
@@ -213,6 +218,11 @@ body:has(.hc-app[data-space-tone="light"]) { background: #F4F7FA; }
 
 .hc-app[data-space-tone="dark"] {
   color-scheme: dark;
+  --bg-canvas: #141413;
+  --bg-surface: #1c1b19;
+  --text-primary: #eeece6;
+  --text-secondary: rgba(238, 236, 230, .76);
+  --border-subtle: rgba(255, 250, 240, .12);
   --hc-bg: #141413 !important;
   --hc-text: #eeece6 !important;
   --hc-surface-elevated: #23221f;

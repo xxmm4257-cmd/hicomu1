@@ -252,6 +252,12 @@ describe('Iceberg Step 1: Dual-Track Stay & Quiet Echo Notification Center', () 
     expect(starEchoes[0].message).toContain('星星')
     expect(JSON.stringify(starEchoes[0])).not.toContain('bob')
 
+    // Repeated shakes within the cooldown window must NOT stack duplicate star_echo notifications.
+    await shakeStar({ viewerUsername: 'bob', isSiteAdmin: false, now: now + 14 * 60 * 60 * 1000 })
+    await shakeStar({ viewerUsername: 'bob', isSiteAdmin: false, now: now + 36 * 60 * 60 * 1000 })
+    const afterRepeated = await listEchoFeed('alice', now + 60 * 60 * 60 * 1000)
+    expect(afterRepeated.events.filter((e) => e.kind === 'star_echo')).toHaveLength(1)
+
     // Bob cannot erase Alice's star, Alice can.
     await expect(
       eraseStar({ id: folded.star.id, actorUsername: 'bob', isSiteAdmin: false }),

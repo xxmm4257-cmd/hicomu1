@@ -576,7 +576,7 @@ export interface AnonThreadRecord {
   b: string
   aliasA: AnonAlias
   aliasB: AnonAlias
-  source: 'random' | 'doorstep' | 'friend' | 'pick'
+  source: 'random' | 'doorstep' | 'friend' | 'pick' | 'temp_channel'
   /** Optional community id when initiated via community-scoped random letter. */
   originSpaceId?: string | null
   tagRevealA: 'hidden' | 'revealed'
@@ -607,7 +607,7 @@ export interface RevealedAnonPeer {
 export interface AnonThreadView {
   id: string
   role: 'a' | 'b'
-  source: 'random' | 'doorstep' | 'friend' | 'pick'
+  source: 'random' | 'doorstep' | 'friend' | 'pick' | 'temp_channel'
   peerAlias: AnonAlias
   selfAlias: AnonAlias
   /** Non-null only when peer opted to reveal their personal tags (or after full reveal). */

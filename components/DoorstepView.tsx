@@ -30,11 +30,20 @@ export function DoorstepView({
   mode,
   userTags = [],
   totalPool = 0,
+  onNext,
+  nextLabel,
+  nextBusy = false,
+  onBackCover,
 }: {
   initialCard: DoorstepCard | null
   mode: 'roam' | 'standalone'
   userTags?: string[]
   totalPool?: number
+  /** Optional custom "next" handler (used when embedded inside Explore's 随手翻一页). */
+  onNext?: () => void
+  nextLabel?: string
+  nextBusy?: boolean
+  onBackCover?: () => void
 }) {
   const [card, setCard] = useState<DoorstepCard | null>(initialCard)
   const [seenSlugs, setSeenSlugs] = useState<string[]>(initialCard ? [initialCard.slug] : [])
@@ -48,6 +57,13 @@ export function DoorstepView({
   const [error, setError] = useState('')
   const tagsRef = useRef<HTMLDivElement | null>(null)
   const router = useRouter()
+
+  useEffect(() => {
+    setCard(initialCard)
+    setSentThreadId(null)
+    setError('')
+    setComposeOpen(false)
+  }, [initialCard])
 
   useEffect(() => {
     const el = tagsRef.current
@@ -153,7 +169,7 @@ export function DoorstepView({
       className="hc-doorstep-stage"
       style={{ '--hc-roam-glow': card.themePrimary } as CSSProperties}
     >
-      <article className="hc-doorstep-card" aria-busy={loadingNext}>
+      <article className="hc-doorstep-card" aria-busy={loadingNext || nextBusy}>
         <div className="hc-doorstep-glow" aria-hidden="true" />
 
         <div className="hc-doorstep-head">
@@ -180,7 +196,11 @@ export function DoorstepView({
             </div>
           </div>
 
-          {mode === 'roam' && totalPool > 1 ? (
+          {onBackCover ? (
+            <button type="button" className="hc-flip-back-cover" onClick={onBackCover}>
+              回扉页
+            </button>
+          ) : mode === 'roam' && totalPool > 1 ? (
             <span className="hc-doorstep-counter hc-tabular">
               {cycledNote ? '新一轮漫游' : `可逛 ${totalPool} 户`}
             </span>
@@ -256,7 +276,16 @@ export function DoorstepView({
           </div>
 
           <div className="hc-doorstep-foot-right">
-            {mode === 'roam' ? (
+            {onNext ? (
+              <button
+                type="button"
+                className="hc-doorstep-next-btn"
+                disabled={nextBusy}
+                onClick={onNext}
+              >
+                {nextLabel || (nextBusy ? '翻页中…' : '再翻一页 →')}
+              </button>
+            ) : mode === 'roam' ? (
               <button
                 type="button"
                 className="hc-doorstep-next-btn"

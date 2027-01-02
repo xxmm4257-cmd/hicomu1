@@ -9,11 +9,12 @@ import {
 } from './community-plugin-shared'
 import { buildHiComuSdkGuide, type AiChatMessage } from './ai-plugin-gen'
 import { findAiPreset, isValidAiBaseUrl, type AiProtocol } from './ai-presets'
+import { formatAiUpstreamError, safeAiFetch } from './ai-fetch'
 import {
   effectivePublishTier,
   getCommunityPluginCode,
   getCommunityPluginRecord,
-  latestSubmittedVersion,
+  resolveReadablePluginVersion,
   saveAuthorPlugin,
 } from './community-plugins'
 import { installPlugin, loadCommunityManifest, loadSpacePluginRuntimes, upgradePlugin } from './plugins/host'
@@ -209,6 +210,7 @@ export function resolveAiConnection(input: SpaceAgentConfig): {
   baseUrl: string
   model: string
   apiKey: string
+  allowPrivate: boolean
 } {
   if (input.useSiteDefault) {
     const preset = findAiPreset(process.env.HICOMU_AI_PROVIDER?.trim() || 'deepseek')
@@ -217,7 +219,7 @@ export function resolveAiConnection(input: SpaceAgentConfig): {
     const model = process.env.HICOMU_AI_MODEL?.trim() || preset?.defaultModel || ''
     const apiKey = process.env.HICOMU_AI_API_KEY?.trim() || ''
     if (!baseUrl || !model) throw new Error('site_ai_not_configured')
-    return { protocol, baseUrl, model, apiKey }
+    return { protocol, baseUrl, model, apiKey, allowPrivate: true }
   }
   const preset = input.providerId ? findAiPreset(input.providerId) : undefined
   const protocol: AiProtocol = preset?.protocol ?? 'openai'
@@ -227,7 +229,7 @@ export function resolveAiConnection(input: SpaceAgentConfig): {
   if (!baseUrl || !isValidAiBaseUrl(baseUrl)) throw new Error('invalid_base_url')
   if (!model) throw new Error('invalid_model')
   if (preset?.requiresKey && !apiKey) throw new Error('missing_api_key')
-  return { protocol, baseUrl, model, apiKey }
+  return { protocol, baseUrl, model, apiKey, allowPrivate: false }
 }
 
 function buildSpaceAgentSystemPrompt(ctx: SpaceAgentContext): string {
@@ -842,45 +844,54 @@ export async function streamSpaceAgentModel(input: {
 
   let res: Response
   if (connection.protocol === 'anthropic') {
-    res = await fetch(`${connection.baseUrl}/messages`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': connection.apiKey,
-        'anthropic-version': '2023-06-01',
+    res = await safeAiFetch(
+      `${connection.baseUrl}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': connection.apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: connection.model,
+          max_tokens: 16384,
+          temperature: 0.2,
+          stream: true,
+          system: systemPrompt,
+          messages: cleanMessages.map((m) => ({ role: m.role, content: m.content })),
+        }),
+        signal,
       },
-      body: JSON.stringify({
-        model: connection.model,
-        max_tokens: 16384,
-        temperature: 0.2,
-        stream: true,
-        system: systemPrompt,
-        messages: cleanMessages.map((m) => ({ role: m.role, content: m.content })),
-      }),
-      signal,
-    })
+      { allowPrivate: connection.allowPrivate },
+    )
   } else {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (connection.apiKey) headers.authorization = `Bearer ${connection.apiKey}`
-    res = await fetch(`${connection.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: connection.model,
-        temperature: 0.2,
-        stream: true,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...cleanMessages.map((m) => ({ role: m.role, content: m.content })),
-        ],
-      }),
-      signal,
-    })
+    res = await safeAiFetch(
+      `${connection.baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: connection.model,
+          temperature: 0.2,
+          stream: true,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...cleanMessages.map((m) => ({ role: m.role, content: m.content })),
+          ],
+        }),
+        signal,
+      },
+      { allowPrivate: connection.allowPrivate },
+    )
   }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '')
-    throw new Error(`ai_upstream_error:${res.status}:${errText.slice(0, 220)}`)
+    console.warn(`[ai-space-agent] upstream error (${res.status}):`, errText.slice(0, 220))
+    throw new Error(`ai_upstream_error:${formatAiUpstreamError(res.status)}`)
   }
   if (!res.body) throw new Error('ai_empty_stream')
 
@@ -1396,8 +1407,9 @@ export async function applySpaceAgentPlan(
       if (!requestedId) throw new Error('patch_missing_target')
       const sourceRec = await getCommunityPluginRecord(requestedId)
       if (!sourceRec || sourceRec.delistedAt) throw new Error('unknown_plugin')
-      const latestVer = latestSubmittedVersion(sourceRec)
-      const currentCode = latestVer ? await getCommunityPluginCode(sourceRec.id, latestVer.version) : null
+      const access = await resolveReadablePluginVersion(sourceRec, ctx.actor)
+      if (!access.ok || !access.version) throw new Error('forbidden')
+      const currentCode = await getCommunityPluginCode(sourceRec.id, access.version.version)
       if (!currentCode) throw new Error('empty_code')
 
       const patched = applyCodeEdits(currentCode, action.edits)

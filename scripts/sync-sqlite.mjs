@@ -242,7 +242,7 @@ async function main() {
           rec.id,
           v.version,
           v.status,
-          v.siteApproved === false ? 0 : 1,
+          v.siteApproved === true ? 1 : 0,
           v.submittedAt ?? 0,
           v.reviewedAt ?? null,
         )

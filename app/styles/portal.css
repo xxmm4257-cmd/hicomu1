@@ -2205,7 +2205,7 @@
 .hc-app[data-space-immersed="true"] .hc-side,
 .hc-app[data-space-immersed="true"] .hc-topbar,
 .hc-app[data-space-immersed="true"] .hc-tabs {
-  background: color-mix(in srgb, var(--bg-canvas, var(--hc-bg)) 74%, transparent);
+  background: color-mix(in srgb, var(--hc-bg) 78%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
