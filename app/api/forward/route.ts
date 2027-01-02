@@ -148,7 +148,7 @@ export async function GET(request: Request) {
 }
 
 /** Exposed for tests: the exact attribution line the route would send. */
-export function forwardText(body: string, from: string): string {
+function forwardText(body: string, from: string): string {
   const origin = from.replace(/\s+/g, ' ').trim().slice(0, 64)
   return origin ? `【转发自 ${origin}】\n${body.trim()}` : body.trim()
 }

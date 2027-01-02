@@ -42,11 +42,11 @@
    free -m && swapon --show && ps aux --sort=-%mem | head -n 15
    ```
    确认没有残留孤儿 `next-server` 或占用过高的临时进程，可用内存尽量留足（建议 ≥ 2 GB）。
-2. 构建时限制 Node 内存上限：
+2. 构建时**必须使用 `--webpack` 并限制 V8 内存上限**（Next.js 16 默认 Turbopack 使用 Rust 原生分配器，**不吃** V8 的 `--max-old-space-size`，会在 3.5 GB 机器上直接吃满内存并把云盘 swap 拖死导致 SSH 超时；`scripts/deploy.sh` 已内置 `--webpack`、1536 MB V8 堆限制及去 `npm` 壳防孤儿 `next-server`）：
    ```bash
-   NODE_OPTIONS='--max-old-space-size=1536' SKIP_PULL=1 ./scripts/deploy.sh
+   SKIP_PULL=1 ./scripts/deploy.sh
    ```
-3. **不要在不确定可用内存时直接跑无限制的 `next build`。**
+3. **不要在服务器上直接跑无限制的默认 Turbopack `next build`。**
 
 ## 4. 将来首次把服务器从 `e3e2854` 切到 `hicomu1/main` 的步骤
 

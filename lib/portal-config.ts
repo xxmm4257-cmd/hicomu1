@@ -1,5 +1,8 @@
-import { randomUUID } from 'node:crypto'
 import { officialPlugins } from './plugins/registry'
+
+function newUuid(): string {
+  return globalThis.crypto.randomUUID()
+}
 import { textBlockText } from './text-block'
 import { parsePortalLayouts } from './portal-layout'
 import {
@@ -110,7 +113,7 @@ function parseModule(raw: unknown, seenIds: Set<string>): PortalModule {
   if (typeof raw.id === 'string' && MODULE_ID_RE.test(raw.id) && !seenIds.has(raw.id)) {
     id = raw.id
   } else {
-    id = randomUUID()
+    id = newUuid()
   }
   seenIds.add(id)
 
@@ -175,7 +178,7 @@ function parseOverlays(raw: unknown): SpaceOverlayConfig[] | undefined {
     const id =
       typeof item.id === 'string' && MODULE_ID_RE.test(item.id) && !seen.has(item.id)
         ? item.id
-        : randomUUID()
+        : newUuid()
     seen.add(id)
     const trigger =
       item.trigger === 'always' || item.trigger === 'hotkey' || item.trigger === 'button'
