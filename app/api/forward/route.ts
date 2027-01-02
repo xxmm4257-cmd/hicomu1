@@ -1,7 +1,7 @@
 import { apiError, assertSameOrigin, json } from '../../../lib/http'
 import { requireUserFromRequest } from '../../../lib/session'
 import { findUser } from '../../../lib/users'
-import { listThreads, quoteExcerpt, sendDM } from '../../../lib/dm'
+import { listThreads, sendDM } from '../../../lib/dm'
 import { sendChatMessage } from '../../../lib/chat'
 import { listCommunitiesForUser, getMembership } from '../../../lib/communities'
 
@@ -152,6 +152,3 @@ function forwardText(body: string, from: string): string {
   const origin = from.replace(/\s+/g, ' ').trim().slice(0, 64)
   return origin ? `【转发自 ${origin}】\n${body.trim()}` : body.trim()
 }
-
-// Keep the excerpt helper reachable from the forward panel's preview code.
-export { quoteExcerpt }
